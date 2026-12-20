@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chrome Profile Manager</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="app-badge">🌐</div>
+        <div>
+          <div class="app-title">Chrome Profiles</div>
+          <div class="app-subtitle">macOS Launcher</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="sidebar-section-label">Library</div>
+        <div class="nav-list" id="libraryNav">
+          <button class="nav-item active" data-filter="all">
+            <span class="nav-left"><span>🗂</span><span>All Profiles</span></span>
+            <span class="nav-count" id="countAll">0</span>
+          </button>
+          <button class="nav-item" data-filter="open">
+            <span class="nav-left"><span>🟢</span><span>Open Now</span></span>
+            <span class="nav-count" id="countOpen">0</span>
+          </button>
+          <button class="nav-item" data-filter="proxy">
+            <span class="nav-left"><span>🛡</span><span>With Proxy</span></span>
+            <span class="nav-count" id="countProxy">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="sidebar-section-label">Tags</div>
+        <div class="nav-list" id="tagNav"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        Synced directly with Google Chrome on this Mac.
+      </div>
+    </aside>
+
+    <!-- Main Window -->
+    <main class="main">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <div class="view-title" id="viewTitle">All Profiles</div>
+          <div class="segmented">
+            <button id="gridViewBtn" class="active" title="Grid View">Grid</button>
+            <button id="listViewBtn" title="List View">List</button>
+          </div>
+        </div>
+
+        <div class="toolbar-actions">
+          <span class="status-pill status-idle" id="chromeStatusPill" title="Live Google Chrome status">○ Chrome Closed</span>
+          <div class="search-box">
+            <span>🔍</span>
+            <input type="text" id="searchInput" class="search-input" placeholder="Search profiles..." />
+          </div>
+          <button class="btn btn-stop" id="closeAllBtn" title="Close all open Chrome tabs and profiles (keeps this dashboard open)" style="display: none;">✕ Close All Chrome</button>
+          <button class="btn btn-secondary" id="liveViewBtn" title="View & interact with active Chrome window">🖥 Live View</button>
+          <button class="btn btn-secondary" id="extensionsBtn" title="Manage custom unpacked extensions (global & per-profile)">🧩 Extensions</button>
+          <button class="btn btn-secondary" id="refreshBtn" title="Refresh from Chrome">↻ Refresh</button>
+          <button class="btn btn-primary" id="newProfileBtn">+ New Profile</button>
+        </div>
+      </div>
+
+      <div class="content">
+        <div id="profilesContainer" class="grid"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Create / Edit Sheet -->
+  <div class="modal-backdrop" id="profileModal">
+    <div class="modal">
+      <h2 id="modalTitle">New Chrome Profile</h2>
+      <form id="profileForm">
+        <input type="hidden" id="profileId" />
+        <div class="form-group">
+          <label for="profileName">Profile Name</label>
+          <input type="text" id="profileName" placeholder="e.g. Work Gmail, Client A" required />
+        </div>
+        <div class="form-group">
+          <label for="profileEmail">Google Email (Label)</label>
+          <input type="email" id="profileEmail" placeholder="example@gmail.com" />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="profileTag">Tag</label>
+            <input type="text" id="profileTag" placeholder="Work, Personal" value="General" />
+          </div>
+          <div class="form-group">
+            <label for="profileColor">Color</label>
+            <input type="color" id="profileColor" value="#0a84ff" style="height: 33px; padding: 2px;" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="profileProxy">Proxy Server (Optional)</label>
+          <input type="text" id="profileProxy" placeholder="http://ip:port or socks5://ip:port" />
+          <div class="hint">Assign a static ISP/residential proxy to keep this account's IP separate.</div>
+        </div>
+        <div class="form-group">
+          <label for="profileStartUrl">Start URL</label>
+          <input type="url" id="profileStartUrl" value="https://mail.google.com" />
+        </div>
+        <div class="form-group">
+          <label for="profileNotes">Notes</label>
+          <textarea id="profileNotes" rows="2" placeholder="Recovery info, notes..."></textarea>
+        </div>
+        <div class="form-group" id="profileExtensionsGroup" style="display: none;">
+          <label>Custom Extensions (loaded on launch)</label>
+          <div id="profileExtensionsList" class="ext-list" style="max-height: 130px; margin-top: 4px;"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="cancelModalBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Global Extensions Manager Sheet -->
+  <div class="modal-backdrop" id="extensionsModal">
+    <div class="modal" style="max-width: 560px;">
+      <h2>Chrome Extensions Manager</h2>
+      <p class="hint" style="margin-top: -8px; margin-bottom: 12px;">
+        Add <strong>Chrome Web Store</strong> extensions (URL or ID) or <strong>Local Unpacked</strong> folders. Toggle <strong>Global</strong> for all profiles, or assign per profile.
+      </p>
+
+      <div class="segmented" style="margin-bottom: 12px; width: fit-content;">
+        <button type="button" id="extTabStore" class="active">🌐 Chrome Web Store</button>
+        <button type="button" id="extTabLocal">📁 Local Folder</button>
+      </div>
+
+      <form id="addExtensionForm">
+        <div id="extStoreFields">
+          <div class="form-group">
+            <label for="extStoreInput">Chrome Web Store URL or Extension ID</label>
+            <input type="text" id="extStoreInput" placeholder="https://chromewebstore.google.com/detail/... or 32-char ID" />
+          </div>
+          <div class="form-group">
+            <label for="extStoreNameInput">Display Name (Optional)</label>
+            <input type="text" id="extStoreNameInput" placeholder="Auto-detected from URL if left blank" />
+          </div>
+        </div>
+
+        <div id="extLocalFields" style="display: none;">
+          <div class="form-group">
+            <label for="extPathInput">Extension Folder Path</label>
+            <div style="display: flex; gap: 8px;">
+              <input type="text" id="extPathInput" placeholder="/Users/you/path/to/my-extension" style="flex: 1;" />
+              <button type="button" class="btn btn-secondary" id="browseExtBtn">Browse…</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px;">
+          <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); cursor: pointer;">
+            <input type="checkbox" id="extGlobalInput" checked style="width: auto;" />
+            Enable globally for all profiles
+          </label>
+          <button type="submit" class="btn btn-primary">+ Add Extension</button>
+        </div>
+      </form>
+
+      <div id="extensionsList" class="ext-list"></div>
+
+      <div class="hint" style="margin-top: 10px;">
+        Global Web Store extensions auto-install via Chrome's <code>External Extensions</code>. Per-profile Web Store extensions open their install page on launch until installed.
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="closeExtModalBtn">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Chrome Viewer Modal -->
+  <div class="modal-backdrop" id="liveModal">
+    <div class="modal live-modal">
+      <div class="live-header">
+        <select id="liveTabSelect" class="live-tab-select" title="Select Chrome Tab"></select>
+        <button type="button" class="btn btn-secondary btn-icon" id="liveRefreshTabsBtn" title="Refresh tabs">↻</button>
+        <button type="button" class="btn btn-secondary btn-icon" id="liveBackBtn" title="Back">←</button>
+        <button type="button" class="btn btn-secondary btn-icon" id="liveForwardBtn" title="Forward">→</button>
+        <button type="button" class="btn btn-secondary btn-icon" id="liveReloadBtn" title="Reload page">⟳</button>
+        <input type="text" id="liveUrlInput" class="live-url-input" placeholder="https://..." />
+        <button type="button" class="btn btn-secondary btn-icon" id="liveNewTabBtn" title="New Tab">+</button>
+        <span class="status-pill status-idle" id="liveConnPill">○ Disconnected</span>
+        <button type="button" class="btn btn-secondary btn-icon" id="closeLiveBtn" title="Close Live View">✕</button>
+      </div>
+      <div class="live-viewport">
+        <canvas id="liveCanvas" tabindex="0"></canvas>
+        <div class="live-setup" id="liveSetupBox">
+          <h3 style="margin:0; font-size:16px;">Connect to Chrome's Built-in Live View</h3>
+          <p id="liveSetupMsg">
+            Open Chrome via <strong>▶ Open Chrome</strong>, or enable Chrome's built-in remote debugging at
+            <code>chrome://inspect/#remote-debugging</code> (toggle <em>Allow remote debugging</em>) so the dashboard can stream and control the active window.
+          </p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+            <button type="button" class="btn btn-secondary" id="liveOpenInspectBtn">Open chrome://inspect/#remote-debugging</button>
+            <button type="button" class="btn btn-primary" id="liveReconnectBtn">↻ Reconnect</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const container = document.getElementById("profilesContainer");
+    const searchInput = document.getElementById("searchInput");
+    const modal = document.getElementById("profileModal");
+    const form = document.getElementById("profileForm");
+    const toastEl = document.getElementById("toast");
+
+    let profiles = [];
+    let customExtensions = [];
+    let chromeRunning = false;
+    let activeFilter = "all"; // "all" | "open" | "proxy" | "tag:<name>"
+    let viewMode = localStorage.getItem("viewMode") || "grid";
+    const extModal = document.getElementById("extensionsModal");
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      setTimeout(() => toastEl.classList.remove("show"), 2500);
+    }
+
+    function escapeHtml(str) {
+      return (str || "").replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function formatSize(mb) {
+      if (mb == null) return "0 MB";
+      return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
+    }
+
+    function formatRelativeTime(iso) {
+      if (!iso) return "";
+      const ts = Date.parse(iso);
+      if (Number.isNaN(ts)) return "";
+      const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+      if (diffSec < 60) return "Just now";
+      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+      if (diffSec < 2592000) return `${Math.floor(diffSec / 86400)}d ago`;
+      return `${Math.floor(diffSec / 2592000)}mo ago`;
+    }
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      localStorage.setItem("viewMode", mode);
+      document.getElementById("gridViewBtn").classList.toggle("active", mode === "grid");
+      document.getElementById("listViewBtn").classList.toggle("active", mode === "list");
+      container.className = mode === "grid" ? "grid" : "list-view";
+    }
+
+    async function fetchExtensions() {
+      try {
+        const res = await fetch("/api/extensions");
+        if (res.ok) {
+          customExtensions = await res.json();
+        }
+      } catch (e) {}
+    }
+
+    async function fetchProfiles() {
+      const [profRes, statusRes] = await Promise.all([
+        fetch("/api/profiles"),
+        fetch("/api/status").catch(() => null),
+        fetchExtensions(),
+      ]);
+      const data = await profRes.json();
+      if (!profRes.ok) {
+        showToast(data.error || "Could not read Chrome profiles");
+        return;
+      }
+      profiles = data;
+      if (statusRes && statusRes.ok) {
+        const st = await statusRes.json();
+        chromeRunning = !!st.chromeRunning;
+      } else {
+        chromeRunning = profiles.some(p => p.isOpen);
+      }
+      updateChromeStatusUI();
+      updateSidebar();
+      render();
+    }
+
+    function updateChromeStatusUI() {
+      const pill = document.getElementById("chromeStatusPill");
+      const closeBtn = document.getElementById("closeAllBtn");
+      const openCount = profiles.filter(p => p.isOpen).length;
+      if (chromeRunning) {
+        pill.className = "status-pill status-running";
+        pill.textContent = openCount > 0 ? `● Chrome Active (${openCount} open)` : "● Chrome Running";
+        closeBtn.style.display = "inline-flex";
+      } else {
+        pill.className = "status-pill status-idle";
+        pill.textContent = "○ Chrome Closed";
+        closeBtn.style.display = "none";
+      }
+    }
+
+    function updateSidebar() {
+      document.getElementById("countAll").textContent = profiles.length;
+      document.getElementById("countOpen").textContent = profiles.filter(p => p.isOpen).length;
+      document.getElementById("countProxy").textContent = profiles.filter(p => p.proxy).length;
+
+      const tagCounts = {};
+      for (const p of profiles) {
+        const t = p.tag || "General";
+        tagCounts[t] = (tagCounts[t] || 0) + 1;
+      }
+
+      const tagNav = document.getElementById("tagNav");
+      tagNav.innerHTML = Object.keys(tagCounts).sort().map(tag => {
+        const key = `tag:${tag}`;
+        const isActive = activeFilter === key;
+        return `
+          <button class="nav-item ${isActive ? "active" : ""}" data-filter="${escapeHtml(key)}">
+            <span class="nav-left"><span>🏷</span><span>${escapeHtml(tag)}</span></span>
+            <span class="nav-count">${tagCounts[tag]}</span>
+          </button>
+        `;
+      }).join("");
+
+      document.querySelectorAll(".nav-item").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.filter === activeFilter);
+        btn.onclick = () => {
+          activeFilter = btn.dataset.filter;
+          const label = activeFilter.startsWith("tag:")
+            ? activeFilter.slice(4)
+            : btn.querySelector(".nav-left span:last-child").textContent;
+          document.getElementById("viewTitle").textContent = label;
+          updateSidebar();
+          render();
+        };
+      });
+    }
+
+    function render() {
+      const q = searchInput.value.trim().toLowerCase();
+      const filtered = profiles.filter(p => {
+        if (activeFilter === "open" && !p.isOpen) return false;
+        if (activeFilter === "proxy" && !p.proxy) return false;
+        if (activeFilter.startsWith("tag:") && (p.tag || "General") !== activeFilter.slice(4)) return false;
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          (p.email || "").toLowerCase().includes(q) ||
+          (p.folder || "").toLowerCase().includes(q) ||
+          (p.tag || "").toLowerCase().includes(q)
+        );
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="empty" style="grid-column: 1 / -1;">
+            <h3>${profiles.length === 0 ? "No Chrome Profiles Found" : "No Matching Profiles"}</h3>
+            <p>${profiles.length === 0 ? 'Click "+ New Profile" to create a Google Chrome profile.' : "Try a different filter or search query."}</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(p => {
+        const initial = (p.name || "?").charAt(0).toUpperCase();
+        const avatarHtml = p.hasAvatar
+          ? `<div class="avatar" style="background: ${escapeHtml(p.color || "#0a84ff")}; border: 2px solid ${escapeHtml(p.color || "#0a84ff")}"><img src="${escapeHtml(p.avatarUrl)}" alt="${escapeHtml(initial)}" onerror="this.remove(); this.parentElement.textContent='${escapeHtml(initial)}';" /></div>`
+          : `<div class="avatar" style="background: ${escapeHtml(p.color || "#0a84ff")}">${escapeHtml(initial)}</div>`;
+
+        const lastActiveText = formatRelativeTime(p.lastActive);
+        const syncBadge = p.syncStatus === "syncing"
+          ? `<span class="chip chip-sync" title="Chrome Sync is active">☁ Sync On</span>`
+          : (p.syncStatus === "signed_in" ? `<span class="chip" title="Signed in to Google">👤 Signed In</span>` : "");
+
+        const workspaceBadge = p.hostedDomain
+          ? `<span class="chip chip-workspace" title="Google Workspace domain">🏢 ${escapeHtml(p.hostedDomain)}</span>`
+          : "";
+
+        const clearCacheChip = (!p.isOpen && (p.cacheMb || 0) >= 20)
+          ? `<button type="button" class="chip chip-action" title="Clear Chrome cache (${p.cacheMb} MB)" onclick="clearCache('${escapeHtml(p.id)}')">🧹 Clear ${formatSize(p.cacheMb)}</button>`
+          : "";
+
+        return `
+          <div class="card">
+            <div class="card-top">
+              <div class="identity">
+                ${avatarHtml}
+                <div style="min-width: 0;">
+                  <div class="profile-name" title="${escapeHtml(p.fullName || p.name)}">${escapeHtml(p.name)}</div>
+                  <div class="profile-email">${escapeHtml(p.email || "No Google email signed in")}</div>
+                </div>
+              </div>
+              <span class="status-pill ${p.isOpen ? "status-running" : "status-idle"}" title="${escapeHtml(p.folder)}">${p.isOpen ? "● Open" : escapeHtml(p.folder)}</span>
+            </div>
+
+            <div class="meta-row">
+              <span class="chip">${escapeHtml(p.tag || "General")}</span>
+              <span class="chip">${formatSize(p.sizeMb ?? 0)}</span>
+              ${workspaceBadge}
+              ${syncBadge}
+              ${lastActiveText ? `<span class="chip" title="Last active in Chrome">🕒 ${escapeHtml(lastActiveText)}</span>` : ""}
+              ${p.proxy ? `<span class="chip" title="${escapeHtml(p.proxy)}">🌐 Proxy</span>` : ""}
+              ${p.activeCustomExtensionsCount ? `<span class="chip" title="Custom unpacked extensions loaded on launch">🧩 ${p.activeCustomExtensionsCount} custom</span>` : ""}
+              ${clearCacheChip}
+            </div>
+
+            ${p.notes ? `<div class="notes">${escapeHtml(p.notes)}</div>` : ""}
+
+            <div class="actions">
+              <button class="btn btn-launch main-action" onclick="launchProfile('${escapeHtml(p.id)}')">▶ Open Chrome</button>
+              ${p.isOpen ? `<button class="btn btn-secondary btn-icon" title="Live View & Interact" onclick="openLiveViewer('${escapeHtml(p.id)}')">🖥</button>` : ""}
+              <button class="btn ${p.isOpen ? "btn-stop" : "btn-secondary"} btn-icon" title="Close this profile" onclick="closeProfile('${escapeHtml(p.id)}')">✕</button>
+              <button class="btn btn-secondary btn-icon" title="Edit" onclick="openEditModal('${escapeHtml(p.id)}')">✎</button>
+              <button class="btn btn-secondary btn-icon" title="Download Backup (.zip)" onclick="backupProfile('${escapeHtml(p.id)}')">⬇</button>
+              <button class="btn btn-secondary btn-icon" title="Delete from Chrome" onclick="deleteProfile('${escapeHtml(p.id)}')">🗑</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function launchProfile(id) {
+      const res = await fetch(`/api/profiles/${encodeURIComponent(id)}/launch`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "Failed to launch Chrome");
+      showToast("Chrome opened");
+      await fetchProfiles();
+    }
+
+    async function closeProfile(id) {
+      const res = await fetch(`/api/profiles/${encodeURIComponent(id)}/close`, { method: "POST" });
+      const data = await res.json();
+      if (res.status === 409) {
+        if (confirm(`${data.error}\n\nClose all open Chrome windows and profiles instead? (This dashboard will stay open.)`)) {
+          const allRes = await fetch("/api/chrome/close-all", { method: "POST" });
+          const allData = await allRes.json();
+          if (!allRes.ok) return showToast(allData.error || "Could not close Chrome");
+          showToast(allData.message || "Closed all Chrome windows");
+          await fetchProfiles();
+        }
+        return;
+      }
+      if (!res.ok) return showToast(data.error || "Could not close profile");
+      showToast(data.message || "Profile closed");
+      await fetchProfiles();
+    }
+
+    async function clearCache(id) {
+      const res = await fetch(`/api/profiles/${encodeURIComponent(id)}/clear-cache`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "Could not clear cache");
+      showToast(data.message || "Cache cleared");
+      await fetchProfiles();
+    }
+
+    function backupProfile(id) {
+      window.location.href = `/api/profiles/${encodeURIComponent(id)}/backup`;
+    }
+
+    async function deleteProfile(id) {
+      const p = profiles.find(x => x.id === id);
+      const msg = `Permanently delete Chrome profile "${p?.name}" (${p?.folder}) from Google Chrome?`;
+      if (!confirm(msg)) return;
+      await fetch(`/api/profiles/${encodeURIComponent(id)}`, { method: "DELETE" });
+      showToast("Chrome profile deleted");
+      await fetchProfiles();
+    }
+
+    function renderProfileExtensionsChecklist(profile) {
+      const group = document.getElementById("profileExtensionsGroup");
+      const list = document.getElementById("profileExtensionsList");
+      if (!customExtensions.length) {
+        group.style.display = "none";
+        list.innerHTML = "";
+        return;
+      }
+      group.style.display = "block";
+      const enabledIds = new Set(profile?.customExtensions || []);
+      const disabledGlobalIds = new Set(profile?.disabledGlobalExtensions || []);
+
+      list.innerHTML = customExtensions.map(ext => {
+        const checked = ext.global
+          ? !disabledGlobalIds.has(ext.id)
+          : enabledIds.has(ext.id);
+        return `
+          <label class="ext-check-item">
+            <span class="ext-check-left">
+              <input type="checkbox" class="profile-ext-cb" data-ext-id="${escapeHtml(ext.id)}" data-is-global="${ext.global ? "1" : "0"}" ${checked ? "checked" : ""} />
+              <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(ext.name)} <span style="color: var(--text-secondary);">v${escapeHtml(ext.version)}</span></span>
+            </span>
+            ${ext.global ? `<span class="chip chip-workspace" style="padding: 1px 6px; font-size: 10px;">Global</span>` : `<span class="chip" style="padding: 1px 6px; font-size: 10px;">Profile</span>`}
+          </label>
+        `;
+      }).join("");
+    }
+
+    function openNewModal() {
+      document.getElementById("modalTitle").textContent = "New Chrome Profile";
+      document.getElementById("profileId").value = "";
+      form.reset();
+      document.getElementById("profileTag").value = "General";
+      document.getElementById("profileColor").value = "#0a84ff";
+      document.getElementById("profileStartUrl").value = "https://mail.google.com";
+      renderProfileExtensionsChecklist(null);
+      modal.classList.add("open");
+    }
+
+    function openEditModal(id) {
+      const p = profiles.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById("modalTitle").textContent = "Edit Chrome Profile";
+      document.getElementById("profileId").value = p.id;
+      document.getElementById("profileName").value = p.name || "";
+      document.getElementById("profileEmail").value = p.email || "";
+      document.getElementById("profileTag").value = p.tag || "General";
+      document.getElementById("profileColor").value = p.color || "#0a84ff";
+      document.getElementById("profileProxy").value = p.proxy || "";
+      document.getElementById("profileStartUrl").value = p.startUrl || "";
+      document.getElementById("profileNotes").value = p.notes || "";
+      renderProfileExtensionsChecklist(p);
+      modal.classList.add("open");
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("profileId").value;
+      const customExts = [];
+      const disabledGlobals = [];
+      document.querySelectorAll(".profile-ext-cb").forEach(cb => {
+        const extId = cb.dataset.extId;
+        const isGlobal = cb.dataset.isGlobal === "1";
+        if (isGlobal && !cb.checked) disabledGlobals.push(extId);
+        if (!isGlobal && cb.checked) customExts.push(extId);
+      });
+
+      const payload = {
+        name: document.getElementById("profileName").value,
+        email: document.getElementById("profileEmail").value,
+        tag: document.getElementById("profileTag").value,
+        color: document.getElementById("profileColor").value,
+        proxy: document.getElementById("profileProxy").value,
+        startUrl: document.getElementById("profileStartUrl").value,
+        notes: document.getElementById("profileNotes").value,
+        customExtensions: customExts,
+        disabledGlobalExtensions: disabledGlobals,
+      };
+      const res = await fetch(id ? `/api/profiles/${encodeURIComponent(id)}` : "/api/profiles", {
+        method: id ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        return showToast(err.error || "Error saving profile");
+      }
+      modal.classList.remove("open");
+      showToast(id ? "Chrome profile updated" : "Chrome profile created");
+      await fetchProfiles();
+    });
+
+    async function closeAllChrome() {
+      if (!confirm("Close all open Google Chrome windows, tabs, and profiles? (This dashboard will stay open.)")) return;
+      const btn = document.getElementById("closeAllBtn");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/chrome/close-all", { method: "POST" });
+        const data = await res.json();
+        showToast(data.message || "Closed all Chrome windows");
+        await fetchProfiles();
+      } catch (e) {
+        showToast("Failed to close Chrome");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderExtensionsManager() {
+      const list = document.getElementById("extensionsList");
+      if (!customExtensions.length) {
+        list.innerHTML = `<div class="hint" style="text-align: center; padding: 14px;">No custom extensions added yet.</div>`;
+        return;
+      }
+      list.innerHTML = customExtensions.map(ext => `
+        <div class="ext-row">
+          <div class="ext-info">
+            <div class="ext-name">
+              ${ext.type === "store" ? "🌐" : "📁"} ${escapeHtml(ext.name)}
+              <span style="color: var(--text-secondary); font-weight: 400;">${ext.type === "store" ? "Web Store" : `v${escapeHtml(ext.version)}`}</span>
+              ${ext.exists === false ? `<span style="color: var(--red); font-size: 11px;">(Folder missing)</span>` : ""}
+            </div>
+            <div class="ext-path" title="${escapeHtml(ext.path)}">${escapeHtml(ext.type === "store" ? ext.storeId : ext.path)}</div>
+          </div>
+          <label style="display: flex; align-items: center; gap: 5px; font-size: 11.5px; cursor: pointer; white-space: nowrap;">
+            <input type="checkbox" ${ext.global ? "checked" : ""} onchange="toggleExtensionGlobal('${escapeHtml(ext.id)}', this.checked)" style="width: auto;" />
+            Global
+          </label>
+          <button type="button" class="btn btn-secondary btn-icon" title="Remove" onclick="removeCustomExtension('${escapeHtml(ext.id)}')">🗑</button>
+        </div>
+      `).join("");
+    }
+
+    async function openExtensionsModal() {
+      await fetchExtensions();
+      renderExtensionsManager();
+      extModal.classList.add("open");
+    }
+
+    async function toggleExtensionGlobal(extId, isGlobal) {
+      const res = await fetch(`/api/extensions/${encodeURIComponent(extId)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ global: isGlobal }),
+      });
+      if (!res.ok) return showToast("Failed to update extension");
+      await fetchProfiles();
+      renderExtensionsManager();
+      showToast(isGlobal ? "Enabled for all profiles" : "Switched to per-profile");
+    }
+
+    async function removeCustomExtension(extId) {
+      const res = await fetch(`/api/extensions/${encodeURIComponent(extId)}`, { method: "DELETE" });
+      if (!res.ok) return showToast("Failed to remove extension");
+      await fetchProfiles();
+      renderExtensionsManager();
+      showToast("Extension removed");
+    }
+
+    document.getElementById("browseExtBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("browseExtBtn");
+      btn.disabled = true;
+      btn.textContent = "Opening…";
+      try {
+        const res = await fetch("/api/extensions/pick-folder", { method: "POST" });
+        const data = await res.json();
+        if (res.ok && data.path) {
+          document.getElementById("extPathInput").value = data.path;
+        } else if (res.status === 404) {
+          showToast("Restart the dashboard app to enable Browse");
+        } else if (data.error && data.error !== "Cancelled") {
+          showToast(data.error);
+        }
+      } catch (e) {
+        showToast("Could not open folder picker");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Browse…";
+      }
+    });
+
+    let extAddMode = "store"; // "store" | "unpacked"
+    function setExtAddMode(mode) {
+      extAddMode = mode;
+      document.getElementById("extTabStore").classList.toggle("active", mode === "store");
+      document.getElementById("extTabLocal").classList.toggle("active", mode === "unpacked");
+      document.getElementById("extStoreFields").style.display = mode === "store" ? "block" : "none";
+      document.getElementById("extLocalFields").style.display = mode === "unpacked" ? "block" : "none";
+    }
+    document.getElementById("extTabStore").addEventListener("click", () => setExtAddMode("store"));
+    document.getElementById("extTabLocal").addEventListener("click", () => setExtAddMode("unpacked"));
+
+    document.getElementById("addExtensionForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const isGlobal = document.getElementById("extGlobalInput").checked;
+      const payload = extAddMode === "store"
+        ? {
+            type: "store",
+            storeInput: document.getElementById("extStoreInput").value,
+            name: document.getElementById("extStoreNameInput").value,
+            global: isGlobal,
+          }
+        : {
+            type: "unpacked",
+            path: document.getElementById("extPathInput").value,
+            global: isGlobal,
+          };
+
+      const res = await fetch("/api/extensions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast(data.error || "Could not add extension");
+      document.getElementById("extStoreInput").value = "";
+      document.getElementById("extStoreNameInput").value = "";
+      document.getElementById("extPathInput").value = "";
+      await fetchProfiles();
+      renderExtensionsManager();
+      showToast(`Added ${data.name}`);
+    });
+
+    document.getElementById("extensionsBtn").addEventListener("click", openExtensionsModal);
+    document.getElementById("closeExtModalBtn").addEventListener("click", () => extModal.classList.remove("open"));
+    extModal.addEventListener("click", (e) => { if (e.target === extModal) extModal.classList.remove("open"); });
+
+    document.getElementById("gridViewBtn").addEventListener("click", () => setViewMode("grid"));
+    document.getElementById("listViewBtn").addEventListener("click", () => setViewMode("list"));
+    document.getElementById("closeAllBtn").addEventListener("click", closeAllChrome);
+    document.getElementById("newProfileBtn").addEventListener("click", openNewModal);
+    document.getElementById("refreshBtn").addEventListener("click", async () => {
+      await fetchProfiles();
+      showToast("Synced with Google Chrome");
+    });
+    document.getElementById("cancelModalBtn").addEventListener("click", () => modal.classList.remove("open"));
+    modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("open"); });
+
+    searchInput.addEventListener("input", render);
+
+    // --- Live Chrome Viewer (CDP Screencast + Input) ---
+    const liveModal = document.getElementById("liveModal");
+    const liveCanvas = document.getElementById("liveCanvas");
+    const liveCtx = liveCanvas.getContext("2d");
+    const liveTabSelect = document.getElementById("liveTabSelect");
+    const liveUrlInput = document.getElementById("liveUrlInput");
+    const liveConnPill = document.getElementById("liveConnPill");
+    const liveSetupBox = document.getElementById("liveSetupBox");
+
+    let cdpWs = null;
+    let cdpCmdId = 1;
+    let cdpPending = new Map();
+    let cdpMeta = { deviceWidth: 1280, deviceHeight: 800 };
+    let lastMouseMoveTs = 0;
+
+    function sendCdp(method, params = {}) {
+      if (!cdpWs || cdpWs.readyState !== WebSocket.OPEN) return Promise.reject(new Error("Not connected"));
+      const id = cdpCmdId++;
+      cdpWs.send(JSON.stringify({ id, method, params }));
+      return new Promise((resolve, reject) => {
+        cdpPending.set(id, { resolve, reject });
+        setTimeout(() => {
+          if (cdpPending.has(id)) {
+            cdpPending.delete(id);
+            reject(new Error("CDP timeout"));
+          }
+        }, 5000);
+      });
+    }
+
+    function setLiveStatus(connected, label) {
+      liveConnPill.textContent = label || (connected ? "● Live" : "○ Disconnected");
+      liveConnPill.className = "status-pill " + (connected ? "status-running" : "status-idle");
+    }
+
+    function disconnectCdp() {
+      if (cdpWs) {
+        try { cdpWs.close(); } catch {}
+        cdpWs = null;
+      }
+      cdpPending.clear();
+      setLiveStatus(false, "○ Disconnected");
+    }
+
+    let liveProfileFolder = "";
+
+    async function refreshCdpTargets(autoConnect = true) {
+      try {
+        const url = liveProfileFolder
+          ? `/api/cdp/targets?profile=${encodeURIComponent(liveProfileFolder)}`
+          : "/api/cdp/targets";
+        const res = await fetch(url);
+        const data = await res.json();
+        liveTabSelect.innerHTML = "";
+        if (!data.connected || !data.targets || data.targets.length === 0) {
+          liveSetupBox.classList.add("open");
+          disconnectCdp();
+          return;
+        }
+        liveSetupBox.classList.remove("open");
+        const prev = liveTabSelect.dataset.selected || "";
+        data.targets.forEach((t) => {
+          const opt = document.createElement("option");
+          opt.value = t.id;
+          const prefix = !liveProfileFolder && t.profile ? `[${t.profile}] ` : "";
+          opt.textContent = `${prefix}${(t.title || "Tab").slice(0, 32)} — ${(t.url || "").slice(0, 36)}`;
+          opt.dataset.url = t.url || "";
+          opt.dataset.port = t.port || "";
+          opt.dataset.profile = t.profile || "";
+          liveTabSelect.appendChild(opt);
+        });
+        const match = data.targets.find((t) => t.id === prev) || data.targets[0];
+        liveTabSelect.value = match.id;
+        liveUrlInput.value = match.url || "";
+        if (autoConnect) {
+          connectCdpTarget(match.id, match.port);
+        }
+      } catch {
+        liveSetupBox.classList.add("open");
+        disconnectCdp();
+      }
+    }
+
+    function drawBase64Frame(data) {
+      if (!data) return;
+      const img = new Image();
+      img.onload = () => {
+        if (liveCanvas.width !== img.width || liveCanvas.height !== img.height) {
+          liveCanvas.width = img.width;
+          liveCanvas.height = img.height;
+        }
+        liveCtx.drawImage(img, 0, 0);
+      };
+      img.src = "data:image/jpeg;base64," + data;
+    }
+
+    const liveViewport = document.querySelector(".live-viewport");
+    let resizeTimer = null;
+
+    async function syncLiveViewportSize() {
+      if (!cdpWs || cdpWs.readyState !== WebSocket.OPEN || !liveModal.classList.contains("open")) return;
+      const vw = Math.max(320, Math.floor(liveViewport.clientWidth));
+      const vh = Math.max(240, Math.floor(liveViewport.clientHeight));
+      cdpMeta = { deviceWidth: vw, deviceHeight: vh };
+      try {
+        await sendCdp("Emulation.setDeviceMetricsOverride", {
+          width: vw,
+          height: vh,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await sendCdp("Page.startScreencast", {
+          format: "jpeg",
+          quality: 82,
+          maxWidth: vw,
+          maxHeight: vh,
+          everyNthFrame: 1,
+        });
+        const shot = await sendCdp("Page.captureScreenshot", { format: "jpeg", quality: 82 });
+        if (shot && shot.data) drawBase64Frame(shot.data);
+      } catch {}
+    }
+
+    if (window.ResizeObserver && liveViewport) {
+      new ResizeObserver(() => {
+        if (!liveModal.classList.contains("open")) return;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(syncLiveViewportSize, 140);
+      }).observe(liveViewport);
+    }
+
+    function connectCdpTarget(targetId, port) {
+      disconnectCdp();
+      liveTabSelect.dataset.selected = targetId;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const portParam = port ? `&port=${encodeURIComponent(port)}` : (liveProfileFolder ? `&profile=${encodeURIComponent(liveProfileFolder)}` : "");
+      const ws = new WebSocket(`${proto}//${location.host}/api/cdp/ws?targetId=${encodeURIComponent(targetId)}${portParam}`);
+      cdpWs = ws;
+      setLiveStatus(false, "◌ Connecting…");
+
+      ws.onopen = async () => {
+        setLiveStatus(true, "● Live");
+        liveSetupBox.classList.remove("open");
+        try {
+          await sendCdp("Page.enable");
+          await syncLiveViewportSize();
+          liveCanvas.focus();
+        } catch (err) {
+          showToast("CDP stream error: " + err.message);
+        }
+      };
+
+      ws.onmessage = (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        if (msg.id && cdpPending.has(msg.id)) {
+          const { resolve, reject } = cdpPending.get(msg.id);
+          cdpPending.delete(msg.id);
+          if (msg.error) reject(new Error(msg.error.message || "CDP error"));
+          else resolve(msg.result || {});
+          return;
+        }
+        if (msg.method === "Page.screencastFrame") {
+          const { data, metadata, sessionId } = msg.params || {};
+          if (metadata) {
+            cdpMeta = metadata;
+          }
+          drawBase64Frame(data);
+          if (sessionId !== undefined && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ id: cdpCmdId++, method: "Page.screencastFrameAck", params: { sessionId } }));
+          }
+        } else if (msg.method === "Page.frameNavigated" && msg.params?.frame?.parentId === undefined) {
+          const url = msg.params.frame.url;
+          if (url && document.activeElement !== liveUrlInput) {
+            liveUrlInput.value = url;
+          }
+        }
+      };
+
+      ws.onclose = () => {
+        if (cdpWs === ws) {
+          setLiveStatus(false, "○ Disconnected");
+        }
+      };
+    }
+
+    function canvasToPageCoords(e) {
+      const rect = liveCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return { x: 0, y: 0 };
+      const devW = cdpMeta.deviceWidth || liveCanvas.width || rect.width;
+      const devH = cdpMeta.deviceHeight || liveCanvas.height || rect.height;
+      const x = Math.round(((e.clientX - rect.left) / rect.width) * devW);
+      const y = Math.round(((e.clientY - rect.top) / rect.height) * devH);
+      return { x: Math.max(0, x), y: Math.max(0, y) };
+    }
+
+    function cdpButton(btn) {
+      if (btn === 1) return "middle";
+      if (btn === 2) return "right";
+      return "left";
+    }
+
+    function cdpModifiers(e) {
+      return (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
+    }
+
+    liveCanvas.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      liveCanvas.focus();
+      const { x, y } = canvasToPageCoords(e);
+      sendCdp("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x,
+        y,
+        button: cdpButton(e.button),
+        clickCount: e.detail || 1,
+        modifiers: cdpModifiers(e),
+      }).catch(() => {});
+    });
+
+    liveCanvas.addEventListener("mouseup", (e) => {
+      e.preventDefault();
+      const { x, y } = canvasToPageCoords(e);
+      sendCdp("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x,
+        y,
+        button: cdpButton(e.button),
+        clickCount: e.detail || 1,
+        modifiers: cdpModifiers(e),
+      }).catch(() => {});
+    });
+
+    liveCanvas.addEventListener("mousemove", (e) => {
+      const now = performance.now();
+      if (now - lastMouseMoveTs < 24) return;
+      lastMouseMoveTs = now;
+      const { x, y } = canvasToPageCoords(e);
+      sendCdp("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x,
+        y,
+        modifiers: cdpModifiers(e),
+      }).catch(() => {});
+    });
+
+    liveCanvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const { x, y } = canvasToPageCoords(e);
+      sendCdp("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x,
+        y,
+        deltaX: e.deltaX,
+        deltaY: e.deltaY,
+        modifiers: cdpModifiers(e),
+      }).catch(() => {});
+    }, { passive: false });
+
+    liveCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    liveCanvas.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") return;
+      e.preventDefault();
+      const text = e.key.length === 1 && !e.ctrlKey && !e.metaKey ? e.key : "";
+      sendCdp("Input.dispatchKeyEvent", {
+        type: text ? "keyDown" : "rawKeyDown",
+        key: e.key,
+        code: e.code,
+        windowsVirtualKeyCode: e.keyCode || 0,
+        nativeVirtualKeyCode: e.keyCode || 0,
+        text,
+        unmodifiedText: text,
+        modifiers: cdpModifiers(e),
+      }).catch(() => {});
+    });
+
+    liveCanvas.addEventListener("keyup", (e) => {
+      e.preventDefault();
+      sendCdp("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: e.key,
+        code: e.code,
+        windowsVirtualKeyCode: e.keyCode || 0,
+        nativeVirtualKeyCode: e.keyCode || 0,
+        modifiers: cdpModifiers(e),
+      }).catch(() => {});
+    });
+
+    liveCanvas.addEventListener("paste", (e) => {
+      e.preventDefault();
+      const text = (e.clipboardData || window.clipboardData)?.getData("text") || "";
+      if (text) {
+        sendCdp("Input.insertText", { text }).catch(() => {});
+      }
+    });
+
+    function openLiveViewer(profileFolder = "") {
+      if (typeof profileFolder !== "string") profileFolder = "";
+      liveProfileFolder = profileFolder;
+      liveTabSelect.dataset.selected = "";
+      liveModal.classList.add("open");
+      refreshCdpTargets(true);
+    }
+
+    function closeLiveViewer() {
+      liveModal.classList.remove("open");
+      if (cdpWs && cdpWs.readyState === WebSocket.OPEN) {
+        sendCdp("Emulation.clearDeviceMetricsOverride").catch(() => {});
+      }
+      disconnectCdp();
+    }
+
+    document.getElementById("liveViewBtn").addEventListener("click", () => openLiveViewer(""));
+    document.getElementById("closeLiveBtn").addEventListener("click", closeLiveViewer);
+    liveModal.addEventListener("click", (e) => { if (e.target === liveModal) closeLiveViewer(); });
+    document.getElementById("liveRefreshTabsBtn").addEventListener("click", () => refreshCdpTargets(true));
+    document.getElementById("liveReconnectBtn").addEventListener("click", () => refreshCdpTargets(true));
+    liveTabSelect.addEventListener("change", () => {
+      const opt = liveTabSelect.selectedOptions[0];
+      if (opt) {
+        liveUrlInput.value = opt.dataset.url || "";
+        connectCdpTarget(opt.value, opt.dataset.port);
+      }
+    });
+
+    liveUrlInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        let url = liveUrlInput.value.trim();
+        if (!url) return;
+        if (!/^[a-zA-Z]+:\/\//.test(url)) url = "https://" + url;
+        sendCdp("Page.navigate", { url }).catch(() => {});
+        liveCanvas.focus();
+      }
+    });
+
+    document.getElementById("liveReloadBtn").addEventListener("click", () => {
+      sendCdp("Page.reload").catch(() => {});
+      liveCanvas.focus();
+    });
+
+    async function navigateHistory(delta) {
+      try {
+        const hist = await sendCdp("Page.getNavigationHistory");
+        const idx = hist.currentIndex + delta;
+        if (hist.entries && idx >= 0 && idx < hist.entries.length) {
+          await sendCdp("Page.navigateToHistoryEntry", { entryId: hist.entries[idx].id });
+        }
+      } catch {}
+      liveCanvas.focus();
+    }
+    document.getElementById("liveBackBtn").addEventListener("click", () => navigateHistory(-1));
+    document.getElementById("liveForwardBtn").addEventListener("click", () => navigateHistory(1));
+
+    document.getElementById("liveNewTabBtn").addEventListener("click", async () => {
+      const opt = liveTabSelect.selectedOptions[0];
+      const port = opt && opt.dataset.port ? Number(opt.dataset.port) : null;
+      const profile = (opt && opt.dataset.profile) || liveProfileFolder || null;
+      const res = await fetch("/api/cdp/new-tab", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: "https://www.google.com", profile, port }),
+      });
+      if (res.ok) {
+        const tab = await res.json();
+        liveTabSelect.dataset.selected = tab.id;
+        await refreshCdpTargets(true);
+      } else {
+        showToast("Could not create new tab");
+      }
+    });
+
+    document.getElementById("liveOpenInspectBtn").addEventListener("click", async () => {
+      await fetch("/api/cdp/open-inspect", { method: "POST" });
+      showToast("Opened chrome://inspect/#remote-debugging in Chrome");
+    });
+
+    setViewMode(viewMode);
+    fetchProfiles();
+    setInterval(fetchProfiles, 2500);
+  </script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+#!/bin/bash
+set -e
+
+APP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+SERVER_PY="$APP_DIR/server.py"
+LOG_FILE="$APP_DIR/data/server.log"
+APP_WINDOW_DIR="$APP_DIR/data/dashboard_window"
+CHROME_BIN="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+URL="http://127.0.0.1:4789"
+EXPECTED_VERSION="13"
+
+mkdir -p "$APP_DIR/data" "$APP_WINDOW_DIR"
+
+# If something is listening on 4789, verify it is the current server version
+if lsof -iTCP:4789 -sTCP:LISTEN >/dev/null 2>&1; then
+  VER_RESP="$(curl -fsS --max-time 1 "$URL/api/version" 2>/dev/null || true)"
+  if ! echo "$VER_RESP" | grep -q "\"$EXPECTED_VERSION\""; then
+    OLD_PIDS="$(lsof -tiTCP:4789 -sTCP:LISTEN 2>/dev/null || true)"
+    if [ -n "$OLD_PIDS" ]; then
+      kill $OLD_PIDS 2>/dev/null || true
+      sleep 0.4
+    fi
+  fi
+fi
+
+# Start backend server if not listening on 4789
+if ! lsof -iTCP:4789 -sTCP:LISTEN >/dev/null 2>&1; then
+  PY_BIN="$(command -v python3 || echo /opt/homebrew/bin/python3)"
+  nohup "$PY_BIN" "$SERVER_PY" > "$LOG_FILE" 2>&1 &
+  for _ in $(seq 1 25); do
+    if lsof -iTCP:4789 -sTCP:LISTEN >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.15
+  done
+fi
+
+# Open in standalone macOS-style app window (no address bar or tabs)
+if [ -x "$CHROME_BIN" ]; then
+  exec "$CHROME_BIN" \
+    --app="$URL" \
+    --user-data-dir="$APP_WINDOW_DIR" \
+    --no-first-run \
+    --no-default-browser-check \
+    --window-size=1140,740
+else
+  open "$URL"
+fi
