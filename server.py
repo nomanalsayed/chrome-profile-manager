@@ -25,6 +25,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from cookie_export import CookieExportError, export_cookies
+
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 META_FILE = DATA_DIR / "meta.json"
@@ -35,7 +37,7 @@ SYSTEM_CHROME_DIR = Path.home() / "Library/Application Support/Google/Chrome"
 CDP_USER_DATA_DIR = DATA_DIR / "chrome_user_data"
 CDP_ROOT_DIR = DATA_DIR / "chrome_cdp"
 PORT = int(os.environ.get("PORT", "4789"))
-SERVER_VERSION = "13"
+SERVER_VERSION = "15"
 CDP_DEFAULT_PORT = 9222
 SKIP_CACHE_DIRS = {
     "Cache",
@@ -286,6 +288,13 @@ def resolve_profile_store_urls(folder: str, m: dict) -> list[str]:
             if not (folder_ext_dir / store_id).is_dir():
                 urls.append(f"https://chromewebstore.google.com/detail/{store_id}")
     return urls
+
+
+def copy_to_clipboard(text: str) -> None:
+    try:
+        subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        raise CookieExportError("Could not copy to the clipboard")
 
 
 def is_valid_folder(folder: str) -> bool:
@@ -1088,7 +1097,7 @@ def discover_cdp_endpoint(profile: str | None = None) -> tuple[int | None, str |
 def list_cdp_targets(profile: str | None = None) -> dict:
     endpoints = discover_cdp_endpoints(profile)
     if not endpoints:
-        return {"connected": False, "port": None, "mode": "none", "targets": []}
+        return {"connected": False, "port": None, "mode": "none", "targets": [], "endpoints": []}
 
     targets = []
     for prof_name, port, ws_path, _mode in endpoints:
@@ -1136,7 +1145,13 @@ def list_cdp_targets(profile: str | None = None) -> dict:
 
         targets.extend(ep_targets)
 
-    return {"connected": True, "port": endpoints[0][1], "mode": endpoints[0][3], "targets": targets}
+    return {
+        "connected": True,
+        "port": endpoints[0][1],
+        "mode": endpoints[0][3],
+        "targets": targets,
+        "endpoints": [{"profile": prof_name, "port": port, "mode": _mode} for prof_name, port, _, _mode in endpoints],
+    }
 
 
 def create_cdp_tab(url: str = "about:blank", profile: str | None = None, port: int | None = None) -> tuple[bool, dict]:
@@ -1150,6 +1165,26 @@ def create_cdp_tab(url: str = "about:blank", profile: str | None = None, port: i
             data = json.loads(resp.read().decode("utf-8"))
             return True, {"id": data.get("id", ""), "title": data.get("title") or "New Tab", "url": data.get("url") or url, "port": port, "profile": profile}
     except Exception as exc:
+        ws_path, _ = _probe_cdp_port(port)
+        if ws_path:
+            try:
+                sock = cdp_ws_connect("127.0.0.1", port, ws_path)
+                try:
+                    ws_send_frame(
+                        sock,
+                        0x1,
+                        json.dumps({"id": 1, "method": "Target.createTarget", "params": {"url": url}}).encode("utf-8"),
+                        mask=True,
+                    )
+                    _, _, payload = ws_recv_frame(sock)
+                    msg = json.loads(payload.decode("utf-8"))
+                    target_id = (msg.get("result") or {}).get("targetId")
+                    if target_id:
+                        return True, {"id": target_id, "title": "New Tab", "url": url, "port": port, "profile": profile}
+                finally:
+                    sock.close()
+            except Exception:
+                pass
         return False, {"error": str(exc)}
 
 
@@ -1246,10 +1281,41 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args) -> None:
         pass
 
+    def parse_request(self) -> bool:
+        """Only serve this dashboard: blocks DNS rebinding and requests from other websites."""
+        if not super().parse_request():
+            return False
+        port = self.server.server_address[1]
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        if self.headers.get("Host") not in hosts or (origin and origin not in {f"http://{h}" for h in hosts}):
+            self.send_error(403, "Forbidden")
+            return False
+        return True
+
+    def _export_cookies(self, folder: str) -> None:
+        # A custom header can't be sent cross-site without a CORS preflight, which we never allow.
+        if self.headers.get("X-Dashboard") != "1":
+            self._send_json(403, {"error": "Forbidden"})
+            return
+        profile_dir = SYSTEM_CHROME_DIR / folder
+        if not is_valid_folder(folder) or not profile_dir.is_dir():
+            self._send_json(404, {"error": "Profile not found"})
+            return
+        try:
+            data = export_cookies(profile_dir)
+            copy_to_clipboard(json.dumps(data))
+        except CookieExportError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        # The cookies go straight to the clipboard; the page only gets the counts.
+        self._send_json(200, {"count": len(data["cookies"]), "failed": data["failed"]})
+
     def _send_json(self, status: int, payload: dict | list) -> None:
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -1515,6 +1581,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
 
         parts = path.strip("/").split("/")
+        if len(parts) == 4 and parts[0] == "api" and parts[1] == "profiles" and parts[3] == "export-cookies":
+            self._export_cookies(unquote(parts[2]))
+            return
+
         if len(parts) == 4 and parts[0] == "api" and parts[1] == "profiles" and parts[3] == "launch":
             folder = unquote(parts[2])
             ok, msg = launch_chrome_profile(folder)

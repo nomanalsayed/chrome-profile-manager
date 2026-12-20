@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Profile Cookie Importer",
+  "version": "1.1",
+  "description": "Paste cookies copied from Chrome Profile Manager to import them.",
+  "permissions": ["cookies"],
+  "host_permissions": ["<all_urls>"],
+  "action": { "default_title": "Import cookies", "default_popup": "popup.html" }
+}

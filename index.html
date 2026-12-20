@@ -29,6 +29,10 @@
             <span class="nav-left"><span>🟢</span><span>Open Now</span></span>
             <span class="nav-count" id="countOpen">0</span>
           </button>
+          <button class="nav-item" data-filter="live-access">
+            <span class="nav-left"><span>📺</span><span>Live Access</span></span>
+            <span class="nav-count" id="countLive">0</span>
+          </button>
           <button class="nav-item" data-filter="proxy">
             <span class="nav-left"><span>🛡</span><span>With Proxy</span></span>
             <span class="nav-count" id="countProxy">0</span>
@@ -63,16 +67,73 @@
             <span>🔍</span>
             <input type="text" id="searchInput" class="search-input" placeholder="Search profiles..." />
           </div>
-          <button class="btn btn-stop" id="closeAllBtn" title="Close all open Chrome tabs and profiles (keeps this dashboard open)" style="display: none;">✕ Close All Chrome</button>
-          <button class="btn btn-secondary" id="liveViewBtn" title="View & interact with active Chrome window">🖥 Live View</button>
-          <button class="btn btn-secondary" id="extensionsBtn" title="Manage custom unpacked extensions (global & per-profile)">🧩 Extensions</button>
-          <button class="btn btn-secondary" id="refreshBtn" title="Refresh from Chrome">↻ Refresh</button>
-          <button class="btn btn-primary" id="newProfileBtn">+ New Profile</button>
+          <button class="btn btn-stop" id="closeAllBtn" title="Close all open Chrome tabs and profiles (keeps this dashboard open)" style="display: none;" aria-label="Close all Chrome">✕ Close All<span class="btn-label">Chrome</span></button>
+          <button class="btn btn-secondary" id="liveViewBtn" title="View & interact with active Chrome window" aria-label="Live View">🖥<span class="btn-label">Live View</span></button>
+          <button class="btn btn-secondary" id="extensionsBtn" title="Manage custom unpacked extensions (global & per-profile)" aria-label="Extensions">🧩<span class="btn-label">Extensions</span></button>
+          <button class="btn btn-secondary" id="refreshBtn" title="Refresh from Chrome" aria-label="Refresh">↻<span class="btn-label">Refresh</span></button>
+          <button class="btn btn-primary" id="newProfileBtn" aria-label="New Profile">+ New<span class="btn-label-last">Profile</span></button>
         </div>
       </div>
 
       <div class="content">
         <div id="profilesContainer" class="grid"></div>
+        <div id="liveAccessView" class="live-access-view" style="display: none;">
+          <!-- Carousel Mode -->
+          <div id="liveCarouselMode" class="live-carousel-mode">
+            <div class="live-carousel-topbar">
+              <div class="live-carousel-info">
+                <span class="status-pill status-running" id="carouselAutoPill">▶ Auto-Cycling</span>
+                <span class="hint" id="carouselCountLabel" style="margin: 0;">0 active Chrome profiles</span>
+              </div>
+              <div class="live-carousel-controls">
+                <label class="carousel-speed" title="Carousel speed (double-click to reset to 1×)">
+                  <span>Speed</span>
+                  <input type="range" id="carouselSpeedSlider" min="0.25" max="4" step="0.25" value="1" />
+                  <output id="carouselSpeedValue" for="carouselSpeedSlider">1×</output>
+                </label>
+                <button type="button" class="btn btn-secondary btn-icon" id="carouselPrevBtn" title="Previous profile">‹</button>
+                <button type="button" class="btn btn-secondary btn-icon" id="carouselNextBtn" title="Next profile">›</button>
+                <button type="button" class="btn btn-secondary" id="carouselToggleAutoBtn" title="Pause or resume carousel">⏸ Pause</button>
+                <button type="button" class="btn btn-secondary" id="carouselRefreshBtn" title="Refresh active profiles">↻ Refresh</button>
+              </div>
+            </div>
+
+            <div class="live-carousel-stage" id="liveCarouselStage">
+              <div class="live-carousel-track" id="liveCarouselTrack"></div>
+            </div>
+
+            <div class="live-carousel-dots" id="liveCarouselDots"></div>
+
+            <div class="live-carousel-empty" id="liveCarouselEmpty" style="display: none;">
+              <div style="font-size: 32px;">📺</div>
+              <h3>No Active Chrome Profiles</h3>
+              <p>Launch a Chrome profile with <strong>▶ Open Chrome</strong>, or enable remote debugging at <code>chrome://inspect/#remote-debugging</code> to preview and interact with windows live here.</p>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px;">
+                <button type="button" class="btn btn-secondary" id="carouselOpenInspectBtn">Open chrome://inspect/#remote-debugging</button>
+                <button type="button" class="btn btn-primary" id="carouselEmptyRefreshBtn">↻ Check Again</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Window Mode -->
+          <div id="liveInteractiveMode" class="live-interactive-mode" style="display: none;">
+            <div class="live-header">
+              <button type="button" class="btn btn-secondary" id="backToCarouselBtn" title="Stop interacting and return to carousel">← Back to Carousel</button>
+              <div class="live-active-profile-badge" id="liveAccessProfileBadge"></div>
+              <select id="laTabSelect" class="live-tab-select" title="Select Chrome Tab"></select>
+              <button type="button" class="btn btn-secondary btn-icon" id="laRefreshTabsBtn" title="Refresh tabs">↻</button>
+              <button type="button" class="btn btn-secondary btn-icon" id="laBackBtn" title="Back">←</button>
+              <button type="button" class="btn btn-secondary btn-icon" id="laForwardBtn" title="Forward">→</button>
+              <button type="button" class="btn btn-secondary btn-icon" id="laReloadBtn" title="Reload page">⟳</button>
+              <input type="text" id="laUrlInput" class="live-url-input" placeholder="https://..." />
+              <button type="button" class="btn btn-secondary btn-icon" id="laNewTabBtn" title="New Tab">+</button>
+              <span class="status-pill status-idle" id="laConnPill">○ Disconnected</span>
+            </div>
+            <div class="live-viewport" id="laViewport">
+              <canvas id="laCanvas" tabindex="0"></canvas>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
   </div>
@@ -274,6 +335,8 @@
       } catch (e) {}
     }
 
+    let loadError = "";
+
     async function fetchProfiles() {
       const [profRes, statusRes] = await Promise.all([
         fetch("/api/profiles"),
@@ -281,8 +344,10 @@
         fetchExtensions(),
       ]);
       const data = await profRes.json();
-      if (!profRes.ok) {
-        showToast(data.error || "Could not read Chrome profiles");
+      loadError = profRes.ok ? "" : data.error || "Could not read Chrome profiles";
+      if (loadError) {
+        updateSidebar();
+        render();
         return;
       }
       profiles = data;
@@ -313,8 +378,10 @@
     }
 
     function updateSidebar() {
+      const openCount = profiles.filter(p => p.isOpen).length;
       document.getElementById("countAll").textContent = profiles.length;
-      document.getElementById("countOpen").textContent = profiles.filter(p => p.isOpen).length;
+      document.getElementById("countOpen").textContent = openCount;
+      document.getElementById("countLive").textContent = openCount;
       document.getElementById("countProxy").textContent = profiles.filter(p => p.proxy).length;
 
       const tagCounts = {};
@@ -338,15 +405,50 @@
       document.querySelectorAll(".nav-item").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.filter === activeFilter);
         btn.onclick = () => {
+          if (liveModal.classList.contains("open")) closeLiveViewer();
+          const prevFilter = activeFilter;
           activeFilter = btn.dataset.filter;
           const label = activeFilter.startsWith("tag:")
             ? activeFilter.slice(4)
             : btn.querySelector(".nav-left span:last-child").textContent;
           document.getElementById("viewTitle").textContent = label;
           updateSidebar();
-          render();
+          if (activeFilter === "live-access") {
+            if (prevFilter !== "live-access") enterLiveAccess();
+          } else {
+            if (prevFilter === "live-access") leaveLiveAccess();
+            render();
+          }
         };
       });
+    }
+
+    const svgIcon = (body) => `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">${body}</svg>`;
+    const ICONS = {
+      play: svgIcon('<path d="M5 3.2v9.6L12.5 8z" fill="currentColor" stroke-linejoin="round"/>'),
+      live: svgIcon('<rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.5"/><path d="M5.5 13.75h5"/>'),
+      close: svgIcon('<path d="M4 4l8 8M12 4l-8 8"/>'),
+      edit: svgIcon('<path d="M10.8 2.7l2.5 2.5-7.9 7.9-3.1.6.6-3.1z"/>'),
+      backup: svgIcon('<path d="M8 2.25v7.5M4.9 6.9L8 10l3.1-3.1M2.75 13.5h10.5"/>'),
+      cookie: svgIcon('<path d="M8 1.75a6.25 6.25 0 1 0 6.25 6.25 2.5 2.5 0 0 1-3-3 2.5 2.5 0 0 1-3.25-3.25z"/><path d="M5.5 6.5h.01M6.5 10.5h.01M10 9.5h.01" stroke-width="2"/>'),
+      trash: svgIcon('<path d="M2.75 4.25h10.5M6 4V2.5h4V4M4.1 4.5l.6 9h6.6l.6-9"/>'),
+    };
+
+    // Chrome theme colors range from near-white to near-black, so pick a readable initial color.
+    function avatarTextColor(hex) {
+      const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex || "");
+      if (!m) return "#fff";
+      const [r, g, b] = m.slice(1).map(v => parseInt(v, 16));
+      return (r * 299 + g * 587 + b * 114) / 1000 > 165 ? "rgba(0, 0, 0, 0.72)" : "#fff";
+    }
+
+    // Profiles are polled every few seconds; leave the DOM alone when nothing changed so
+    // hover, keyboard focus and selected text survive.
+    let lastProfilesHtml = null;
+    function setProfilesHtml(html) {
+      if (html === lastProfilesHtml) return;
+      lastProfilesHtml = html;
+      container.innerHTML = html;
     }
 
     function render() {
@@ -364,72 +466,88 @@
         );
       });
 
+      if (loadError) {
+        const blocked = loadError.includes("Operation not permitted");
+        setProfilesHtml(`
+          <div class="empty" style="grid-column: 1 / -1;">
+            <h3>${blocked ? "macOS is blocking access to Chrome" : "Could not read Chrome profiles"}</h3>
+            <p>${blocked
+              ? "Your profiles are still there. In System Settings, open Privacy &amp; Security, then Full Disk Access, and turn on Terminal. Then quit Terminal and double-click Start Dashboard.command."
+              : escapeHtml(loadError)}</p>
+          </div>
+        `);
+        return;
+      }
+
       if (filtered.length === 0) {
-        container.innerHTML = `
+        setProfilesHtml(`
           <div class="empty" style="grid-column: 1 / -1;">
             <h3>${profiles.length === 0 ? "No Chrome Profiles Found" : "No Matching Profiles"}</h3>
             <p>${profiles.length === 0 ? 'Click "+ New Profile" to create a Google Chrome profile.' : "Try a different filter or search query."}</p>
           </div>
-        `;
+        `);
         return;
       }
 
-      container.innerHTML = filtered.map(p => {
-        const initial = (p.name || "?").charAt(0).toUpperCase();
-        const avatarHtml = p.hasAvatar
-          ? `<div class="avatar" style="background: ${escapeHtml(p.color || "#0a84ff")}; border: 2px solid ${escapeHtml(p.color || "#0a84ff")}"><img src="${escapeHtml(p.avatarUrl)}" alt="${escapeHtml(initial)}" onerror="this.remove(); this.parentElement.textContent='${escapeHtml(initial)}';" /></div>`
-          : `<div class="avatar" style="background: ${escapeHtml(p.color || "#0a84ff")}">${escapeHtml(initial)}</div>`;
+      setProfilesHtml(filtered.map(p => {
+        const id = escapeHtml(p.id);
+        const initial = escapeHtml((p.name || "?").charAt(0).toUpperCase());
+        const color = p.color || "#0a84ff";
+        const avatarInner = p.hasAvatar
+          ? `<img src="${escapeHtml(p.avatarUrl)}" alt="${initial}" onerror="this.parentElement.textContent = this.alt;" />`
+          : initial;
 
-        const lastActiveText = formatRelativeTime(p.lastActive);
-        const syncBadge = p.syncStatus === "syncing"
-          ? `<span class="chip chip-sync" title="Chrome Sync is active">☁ Sync On</span>`
-          : (p.syncStatus === "signed_in" ? `<span class="chip" title="Signed in to Google">👤 Signed In</span>` : "");
-
-        const workspaceBadge = p.hostedDomain
-          ? `<span class="chip chip-workspace" title="Google Workspace domain">🏢 ${escapeHtml(p.hostedDomain)}</span>`
-          : "";
-
-        const clearCacheChip = (!p.isOpen && (p.cacheMb || 0) >= 20)
-          ? `<button type="button" class="chip chip-action" title="Clear Chrome cache (${p.cacheMb} MB)" onclick="clearCache('${escapeHtml(p.id)}')">🧹 Clear ${formatSize(p.cacheMb)}</button>`
-          : "";
+        // Chrome stores this placeholder for ordinary (non-Workspace) Google accounts.
+        const workspace = p.hostedDomain && p.hostedDomain !== "NO_HOSTED_DOMAIN" ? p.hostedDomain : "";
+        const extCount = p.activeCustomExtensionsCount || 0;
+        const canClearCache = !p.isOpen && (p.cacheMb || 0) >= 20;
 
         return `
-          <div class="card">
+          <article class="card ${p.isOpen ? "is-open" : ""}">
             <div class="card-top">
               <div class="identity">
-                ${avatarHtml}
-                <div style="min-width: 0;">
+                <div class="avatar" style="background: ${escapeHtml(color)}; color: ${avatarTextColor(color)}">${avatarInner}</div>
+                <div class="identity-text">
                   <div class="profile-name" title="${escapeHtml(p.fullName || p.name)}">${escapeHtml(p.name)}</div>
-                  <div class="profile-email">${escapeHtml(p.email || "No Google email signed in")}</div>
+                  <div class="profile-email" title="${escapeHtml(p.email)}">${escapeHtml(p.email || "Not signed in")}</div>
                 </div>
               </div>
-              <span class="status-pill ${p.isOpen ? "status-running" : "status-idle"}" title="${escapeHtml(p.folder)}">${p.isOpen ? "● Open" : escapeHtml(p.folder)}</span>
+              ${p.isOpen ? `<span class="status-pill status-running">● Open</span>` : ""}
             </div>
 
             <div class="meta-row">
               <span class="chip">${escapeHtml(p.tag || "General")}</span>
-              <span class="chip">${formatSize(p.sizeMb ?? 0)}</span>
-              ${workspaceBadge}
-              ${syncBadge}
-              ${lastActiveText ? `<span class="chip" title="Last active in Chrome">🕒 ${escapeHtml(lastActiveText)}</span>` : ""}
-              ${p.proxy ? `<span class="chip" title="${escapeHtml(p.proxy)}">🌐 Proxy</span>` : ""}
-              ${p.activeCustomExtensionsCount ? `<span class="chip" title="Custom unpacked extensions loaded on launch">🧩 ${p.activeCustomExtensionsCount} custom</span>` : ""}
-              ${clearCacheChip}
+              ${workspace ? `<span class="chip chip-workspace" title="Google Workspace domain">${escapeHtml(workspace)}</span>` : ""}
+              ${p.syncStatus === "syncing" ? `<span class="chip chip-sync" title="Chrome Sync is active">Sync on</span>` : ""}
+              ${p.proxy ? `<span class="chip" title="${escapeHtml(p.proxy)}">Proxy</span>` : ""}
+              ${extCount ? `<span class="chip" title="Custom extensions loaded on launch">${extCount} extension${extCount === 1 ? "" : "s"}</span>` : ""}
             </div>
+
+            <dl class="card-stats">
+              <div><dt>Last active</dt><dd>${escapeHtml(formatRelativeTime(p.lastActive) || "Never")}</dd></div>
+              <div><dt>Storage</dt><dd>${formatSize(p.sizeMb ?? 0)}</dd></div>
+              <div><dt>Folder</dt><dd title="${escapeHtml(p.folder)}">${escapeHtml(p.folder)}</dd></div>
+            </dl>
 
             ${p.notes ? `<div class="notes">${escapeHtml(p.notes)}</div>` : ""}
+            ${canClearCache ? `<button type="button" class="cache-link" title="Clear Chrome cache (${p.cacheMb} MB)" onclick="clearCache('${id}')">Clear ${formatSize(p.cacheMb)} of cache</button>` : ""}
 
             <div class="actions">
-              <button class="btn btn-launch main-action" onclick="launchProfile('${escapeHtml(p.id)}')">▶ Open Chrome</button>
-              ${p.isOpen ? `<button class="btn btn-secondary btn-icon" title="Live View & Interact" onclick="openLiveViewer('${escapeHtml(p.id)}')">🖥</button>` : ""}
-              <button class="btn ${p.isOpen ? "btn-stop" : "btn-secondary"} btn-icon" title="Close this profile" onclick="closeProfile('${escapeHtml(p.id)}')">✕</button>
-              <button class="btn btn-secondary btn-icon" title="Edit" onclick="openEditModal('${escapeHtml(p.id)}')">✎</button>
-              <button class="btn btn-secondary btn-icon" title="Download Backup (.zip)" onclick="backupProfile('${escapeHtml(p.id)}')">⬇</button>
-              <button class="btn btn-secondary btn-icon" title="Delete from Chrome" onclick="deleteProfile('${escapeHtml(p.id)}')">🗑</button>
+              <button class="btn btn-launch main-action" aria-label="Open Chrome" onclick="launchProfile('${id}')">${ICONS.play}<span>Open<span class="main-action-extra"> Chrome</span></span></button>
+              ${p.isOpen ? `
+                <button class="btn btn-secondary btn-icon" title="Live view" aria-label="Live view" onclick="openLiveViewer('${id}')">${ICONS.live}</button>
+                <button class="btn btn-stop btn-icon" title="Close this profile" aria-label="Close this profile" onclick="closeProfile('${id}')">${ICONS.close}</button>
+              ` : ""}
+              <div class="actions-quiet">
+                <button class="btn btn-ghost btn-icon" title="Edit" aria-label="Edit" onclick="openEditModal('${id}')">${ICONS.edit}</button>
+                <button class="btn btn-ghost btn-icon" title="Download backup (.zip)" aria-label="Download backup" onclick="backupProfile('${id}')">${ICONS.backup}</button>
+                <button class="btn btn-ghost btn-icon" title="Copy cookies (to sign in from another browser)" aria-label="Copy cookies" onclick="exportCookies('${id}')">${ICONS.cookie}</button>
+                <button class="btn btn-ghost btn-ghost-danger btn-icon" title="Delete from Chrome" aria-label="Delete from Chrome" onclick="deleteProfile('${id}')">${ICONS.trash}</button>
+              </div>
             </div>
-          </div>
+          </article>
         `;
-      }).join("");
+      }).join(""));
     }
 
     async function launchProfile(id) {
@@ -468,6 +586,22 @@
 
     function backupProfile(id) {
       window.location.href = `/api/profiles/${encodeURIComponent(id)}/backup`;
+    }
+
+    async function exportCookies(id) {
+      showToast("Copying cookies… approve the Keychain prompt if macOS asks");
+      try {
+        const res = await fetch(`/api/profiles/${encodeURIComponent(id)}/export-cookies`, {
+          method: "POST",
+          headers: { "X-Dashboard": "1" },
+        });
+        const data = await res.json();
+        if (!res.ok) return showToast(data.error || "Copy failed");
+        const skipped = data.failed ? `, ${data.failed} could not be decrypted` : "";
+        showToast(`Copied ${data.count} cookies${skipped}. Paste them into the Cookie Importer.`);
+      } catch {
+        showToast("Copy failed: the dashboard server did not respond");
+      }
     }
 
     async function deleteProfile(id) {
@@ -802,20 +936,30 @@
       }
     }
 
-    function drawBase64Frame(data) {
-      if (!data) return;
+    const canvasFrameTokens = new WeakMap();
+
+    function drawBase64ToCanvas(canvas, data) {
+      if (!data || !canvas) return;
+      const token = (canvasFrameTokens.get(canvas) || 0) + 1;
+      canvasFrameTokens.set(canvas, token);
+      const ctx = canvas.getContext("2d");
       const img = new Image();
       img.onload = () => {
-        if (liveCanvas.width !== img.width || liveCanvas.height !== img.height) {
-          liveCanvas.width = img.width;
-          liveCanvas.height = img.height;
+        if (canvasFrameTokens.get(canvas) !== token) return; // a newer frame already arrived; drop this stale one
+        if (canvas.width !== img.width || canvas.height !== img.height) {
+          canvas.width = img.width;
+          canvas.height = img.height;
         }
-        liveCtx.drawImage(img, 0, 0);
+        ctx.drawImage(img, 0, 0);
       };
       img.src = "data:image/jpeg;base64," + data;
     }
 
-    const liveViewport = document.querySelector(".live-viewport");
+    function drawBase64Frame(data) {
+      drawBase64ToCanvas(liveCanvas, data);
+    }
+
+    const liveViewport = liveModal.querySelector(".live-viewport"); // not the hidden Live Access one
     let resizeTimer = null;
 
     async function syncLiveViewportSize() {
@@ -905,116 +1049,150 @@
       };
     }
 
-    function canvasToPageCoords(e) {
-      const rect = liveCanvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return { x: 0, y: 0 };
-      const devW = cdpMeta.deviceWidth || liveCanvas.width || rect.width;
-      const devH = cdpMeta.deviceHeight || liveCanvas.height || rect.height;
-      const x = Math.round(((e.clientX - rect.left) / rect.width) * devW);
-      const y = Math.round(((e.clientY - rect.top) / rect.height) * devH);
-      return { x: Math.max(0, x), y: Math.max(0, y) };
-    }
-
-    function cdpButton(btn) {
-      if (btn === 1) return "middle";
-      if (btn === 2) return "right";
-      return "left";
+    function cdpButton(button) {
+      switch (button) {
+        case 1: return "middle";
+        case 2: return "right";
+        case 3: return "back";
+        case 4: return "forward";
+        default: return "left";
+      }
     }
 
     function cdpModifiers(e) {
       return (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
     }
 
-    liveCanvas.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      liveCanvas.focus();
-      const { x, y } = canvasToPageCoords(e);
-      sendCdp("Input.dispatchMouseEvent", {
-        type: "mousePressed",
-        x,
-        y,
-        button: cdpButton(e.button),
-        clickCount: e.detail || 1,
-        modifiers: cdpModifiers(e),
-      }).catch(() => {});
-    });
-
-    liveCanvas.addEventListener("mouseup", (e) => {
-      e.preventDefault();
-      const { x, y } = canvasToPageCoords(e);
-      sendCdp("Input.dispatchMouseEvent", {
-        type: "mouseReleased",
-        x,
-        y,
-        button: cdpButton(e.button),
-        clickCount: e.detail || 1,
-        modifiers: cdpModifiers(e),
-      }).catch(() => {});
-    });
-
-    liveCanvas.addEventListener("mousemove", (e) => {
-      const now = performance.now();
-      if (now - lastMouseMoveTs < 24) return;
-      lastMouseMoveTs = now;
-      const { x, y } = canvasToPageCoords(e);
-      sendCdp("Input.dispatchMouseEvent", {
-        type: "mouseMoved",
-        x,
-        y,
-        modifiers: cdpModifiers(e),
-      }).catch(() => {});
-    });
-
-    liveCanvas.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      const { x, y } = canvasToPageCoords(e);
-      sendCdp("Input.dispatchMouseEvent", {
-        type: "mouseWheel",
-        x,
-        y,
-        deltaX: e.deltaX,
-        deltaY: e.deltaY,
-        modifiers: cdpModifiers(e),
-      }).catch(() => {});
-    }, { passive: false });
-
-    liveCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
-
-    liveCanvas.addEventListener("keydown", (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") return;
-      e.preventDefault();
-      const text = e.key.length === 1 && !e.ctrlKey && !e.metaKey ? e.key : "";
-      sendCdp("Input.dispatchKeyEvent", {
-        type: text ? "keyDown" : "rawKeyDown",
-        key: e.key,
-        code: e.code,
-        windowsVirtualKeyCode: e.keyCode || 0,
-        nativeVirtualKeyCode: e.keyCode || 0,
-        text,
-        unmodifiedText: text,
-        modifiers: cdpModifiers(e),
-      }).catch(() => {});
-    });
-
-    liveCanvas.addEventListener("keyup", (e) => {
-      e.preventDefault();
-      sendCdp("Input.dispatchKeyEvent", {
-        type: "keyUp",
-        key: e.key,
-        code: e.code,
-        windowsVirtualKeyCode: e.keyCode || 0,
-        nativeVirtualKeyCode: e.keyCode || 0,
-        modifiers: cdpModifiers(e),
-      }).catch(() => {});
-    });
-
-    liveCanvas.addEventListener("paste", (e) => {
-      e.preventDefault();
-      const text = (e.clipboardData || window.clipboardData)?.getData("text") || "";
-      if (text) {
-        sendCdp("Input.insertText", { text }).catch(() => {});
+    // macOS Chrome ignores editing shortcuts in synthetic key events unless the matching
+    // editor command is sent along with the key.
+    function cdpEditCommands(e) {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return [];
+      switch (e.key.toLowerCase()) {
+        case "a": return ["selectAll"];
+        case "c": return ["copy"];
+        case "x": return ["cut"];
+        case "z": return [e.shiftKey ? "redo" : "undo"];
+        default: return [];
       }
+    }
+
+    // Make both ⌘A and Ctrl+A select everything in the dashboard's own fields: macOS uses Ctrl+A
+    // to move the caret, and ⌘A otherwise depends on the host window's Edit menu.
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey === e.metaKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "a") return;
+      if (!e.target.matches('input[type="text"], input[type="email"], input[type="url"], textarea')) return;
+      e.preventDefault();
+      e.target.select();
     });
+
+    function bindCdpCanvasInput(canvasEl, getMetaFn, sendFn) {
+      let lastMoveTs = 0;
+
+      function toPageCoords(e) {
+        const rect = canvasEl.getBoundingClientRect();
+        if (!rect.width || !rect.height) return { x: 0, y: 0 };
+        const meta = getMetaFn();
+        const devW = meta.deviceWidth || canvasEl.width || rect.width;
+        const devH = meta.deviceHeight || canvasEl.height || rect.height;
+        const x = Math.round(((e.clientX - rect.left) / rect.width) * devW);
+        const y = Math.round(((e.clientY - rect.top) / rect.height) * devH);
+        return { x: Math.max(0, x), y: Math.max(0, y) };
+      }
+
+      canvasEl.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        canvasEl.focus();
+        const { x, y } = toPageCoords(e);
+        sendFn("Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          x,
+          y,
+          button: cdpButton(e.button),
+          clickCount: e.detail || 1,
+          modifiers: cdpModifiers(e),
+        }).catch(() => {});
+      });
+
+      canvasEl.addEventListener("mouseup", (e) => {
+        e.preventDefault();
+        const { x, y } = toPageCoords(e);
+        sendFn("Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          x,
+          y,
+          button: cdpButton(e.button),
+          clickCount: e.detail || 1,
+          modifiers: cdpModifiers(e),
+        }).catch(() => {});
+      });
+
+      canvasEl.addEventListener("mousemove", (e) => {
+        const now = performance.now();
+        if (now - lastMoveTs < 24) return;
+        lastMoveTs = now;
+        const { x, y } = toPageCoords(e);
+        sendFn("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          x,
+          y,
+          modifiers: cdpModifiers(e),
+        }).catch(() => {});
+      });
+
+      canvasEl.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const { x, y } = toPageCoords(e);
+        sendFn("Input.dispatchMouseEvent", {
+          type: "mouseWheel",
+          x,
+          y,
+          deltaX: e.deltaX,
+          deltaY: e.deltaY,
+          modifiers: cdpModifiers(e),
+        }).catch(() => {});
+      }, { passive: false });
+
+      canvasEl.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      canvasEl.addEventListener("keydown", (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") return;
+        e.preventDefault();
+        const text = e.key.length === 1 && !e.ctrlKey && !e.metaKey ? e.key : "";
+        sendFn("Input.dispatchKeyEvent", {
+          type: text ? "keyDown" : "rawKeyDown",
+          key: e.key,
+          code: e.code,
+          windowsVirtualKeyCode: e.keyCode || 0,
+          nativeVirtualKeyCode: e.keyCode || 0,
+          text,
+          unmodifiedText: text,
+          modifiers: cdpModifiers(e),
+          commands: cdpEditCommands(e),
+        }).catch(() => {});
+      });
+
+      canvasEl.addEventListener("keyup", (e) => {
+        e.preventDefault();
+        sendFn("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: e.key,
+          code: e.code,
+          windowsVirtualKeyCode: e.keyCode || 0,
+          nativeVirtualKeyCode: e.keyCode || 0,
+          modifiers: cdpModifiers(e),
+        }).catch(() => {});
+      });
+
+      canvasEl.addEventListener("paste", (e) => {
+        e.preventDefault();
+        const text = (e.clipboardData || window.clipboardData)?.getData("text") || "";
+        if (text) {
+          sendFn("Input.insertText", { text }).catch(() => {});
+        }
+      });
+    }
+
+    bindCdpCanvasInput(liveCanvas, () => cdpMeta, sendCdp);
 
     function openLiveViewer(profileFolder = "") {
       if (typeof profileFolder !== "string") profileFolder = "";
@@ -1094,6 +1272,691 @@
     document.getElementById("liveOpenInspectBtn").addEventListener("click", async () => {
       await fetch("/api/cdp/open-inspect", { method: "POST" });
       showToast("Opened chrome://inspect/#remote-debugging in Chrome");
+    });
+
+    // --- Live Access Submenu (Carousel + Click-to-Interact) ---
+    const liveAccessView = document.getElementById("liveAccessView");
+    const liveCarouselMode = document.getElementById("liveCarouselMode");
+    const liveInteractiveMode = document.getElementById("liveInteractiveMode");
+    const liveCarouselStage = document.getElementById("liveCarouselStage");
+    const liveCarouselTrack = document.getElementById("liveCarouselTrack");
+    const liveCarouselDots = document.getElementById("liveCarouselDots");
+    const liveCarouselEmpty = document.getElementById("liveCarouselEmpty");
+    const carouselAutoPill = document.getElementById("carouselAutoPill");
+    const carouselCountLabel = document.getElementById("carouselCountLabel");
+    const carouselToggleAutoBtn = document.getElementById("carouselToggleAutoBtn");
+
+    const laTabSelect = document.getElementById("laTabSelect");
+    const laUrlInput = document.getElementById("laUrlInput");
+    const laConnPill = document.getElementById("laConnPill");
+    const laViewport = document.getElementById("laViewport");
+    const laCanvas = document.getElementById("laCanvas");
+    const laProfileBadge = document.getElementById("liveAccessProfileBadge");
+
+    const laState = {
+      active: false,
+      mode: "carousel", // "carousel" | "interactive"
+      autoPlay: true,
+      speedFactor: 1, // multiplier from the top bar's speed slider
+      rafId: null,
+      lastFrame: 0,
+      pos: 0,        // which card slot is centered (fractional, always increasing while drifting)
+      glide: 0,      // remaining slots to travel after a Prev/Next/dot click
+      speed: 0,      // current drift speed in px/s, eased so pause/resume is smooth
+      cardWidth: 0,
+      cardEls: new Map(),
+      pollTimer: null,
+      activeIndex: 0,
+      items: [],
+      signature: "",
+      previewSockets: new Map(),
+      selectedProfileKey: null,
+      ws: null,
+      cmdId: 1,
+      pending: new Map(),
+      meta: { deviceWidth: 1280, deviceHeight: 800 },
+    };
+
+    function sendLaCdp(method, params = {}) {
+      if (!laState.ws || laState.ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error("Not connected"));
+      const id = laState.cmdId++;
+      laState.ws.send(JSON.stringify({ id, method, params }));
+      return new Promise((resolve, reject) => {
+        laState.pending.set(id, { resolve, reject });
+        setTimeout(() => {
+          if (laState.pending.has(id)) {
+            laState.pending.delete(id);
+            reject(new Error("CDP timeout"));
+          }
+        }, 5000);
+      });
+    }
+
+    bindCdpCanvasInput(laCanvas, () => laState.meta, sendLaCdp);
+
+    function setLaStatus(connected, label) {
+      laConnPill.textContent = label || (connected ? "● Live" : "○ Disconnected");
+      laConnPill.className = "status-pill " + (connected ? "status-running" : "status-idle");
+    }
+
+    function disconnectLaInteractive() {
+      if (laState.ws) {
+        try {
+          if (laState.ws.readyState === WebSocket.OPEN) {
+            laState.ws.send(JSON.stringify({ id: laState.cmdId++, method: "Emulation.clearDeviceMetricsOverride", params: {} }));
+          }
+          laState.ws.close();
+        } catch {}
+        laState.ws = null;
+      }
+      laState.pending.clear();
+      setLaStatus(false, "○ Disconnected");
+    }
+
+    function closeAllPreviewSockets() {
+      for (const ws of laState.previewSockets.values()) {
+        try { ws.close(); } catch {}
+      }
+      laState.previewSockets.clear();
+    }
+
+    function updateAutoPlayUI() {
+      if (laState.autoPlay) {
+        carouselAutoPill.className = "status-pill status-running";
+        carouselAutoPill.textContent = "▶ Auto-Cycling";
+        carouselToggleAutoBtn.textContent = "⏸ Pause";
+      } else {
+        carouselAutoPill.className = "status-pill status-idle";
+        carouselAutoPill.textContent = "⏸ Paused";
+        carouselToggleAutoBtn.textContent = "▶ Resume";
+      }
+    }
+
+    const CAROUSEL_GAP = 20;          // keep in sync with .live-carousel-track gap
+    const CAROUSEL_SPEED = 70;        // drift speed at 1×, px per second
+    const mod = (a, n) => ((a % n) + n) % n;
+
+    function stopCarouselMotion() {
+      if (laState.rafId) cancelAnimationFrame(laState.rafId);
+      laState.rafId = null;
+      laState.speed = 0;
+      laState.glide = 0;
+    }
+
+    function startCarouselMotion() {
+      updateAutoPlayUI();
+      if (laState.rafId || !laState.active || laState.mode !== "carousel" || laState.items.length <= 1) return;
+      laState.lastFrame = performance.now();
+      laState.rafId = requestAnimationFrame(stepCarousel);
+    }
+
+    function stepCarousel(now) {
+      const dt = Math.min(0.05, Math.max(0, (now - laState.lastFrame) / 1000));
+      laState.lastFrame = now;
+
+      const gliding = laState.glide !== 0;
+      const targetSpeed = laState.autoPlay && !gliding ? CAROUSEL_SPEED * laState.speedFactor : 0;
+      laState.speed += (targetSpeed - laState.speed) * (1 - Math.exp(-dt / 0.25));
+      if (gliding) {
+        let move = laState.glide * (1 - Math.exp(-dt / 0.16));
+        if (Math.abs(laState.glide) < 0.002) move = laState.glide;
+        laState.pos += move;
+        laState.glide -= move;
+      }
+      laState.pos += (laState.speed * dt) / (laState.cardWidth + CAROUSEL_GAP);
+      positionCarousel();
+
+      const idle = !laState.autoPlay && laState.glide === 0 && laState.speed < 0.5;
+      laState.rafId = idle ? null : requestAnimationFrame(stepCarousel);
+    }
+
+    function glideCarouselTo(slot) {
+      laState.glide = slot - laState.pos;
+      startCarouselMotion();
+    }
+
+    // Cards needed to cover the stage with one spare, so a card only ever wraps while off-screen.
+    // Always a whole number of copies of the item list.
+    function measureCarousel() {
+      laState.cardWidth = Math.min(680, window.innerWidth * 0.76);
+      liveCarouselTrack.style.setProperty("--carousel-card-width", `${laState.cardWidth}px`);
+      const n = laState.items.length;
+      if (n <= 1) return n;
+      const step = laState.cardWidth + CAROUSEL_GAP;
+      return n * Math.ceil((liveCarouselStage.clientWidth + step + 80) / step / n);
+    }
+
+    // Each card is placed on an endless ring: it drifts right, and once past the right edge it
+    // re-enters from the left. There is no end of the list, so nothing ever rewinds.
+    function positionCarousel() {
+      const cards = liveCarouselTrack.children;
+      const total = cards.length;
+      const stageW = liveCarouselStage.clientWidth;
+      if (!total || !stageW) return;
+
+      laState.pos = mod(laState.pos, total);
+      const step = laState.cardWidth + CAROUSEL_GAP;
+      const left = (stageW - laState.cardWidth) / 2;
+      const activeSlot = Math.round(laState.pos) % total;
+      for (let i = 0; i < total; i++) {
+        const fromCenter = mod(laState.pos - i + total / 2, total) - total / 2;
+        cards[i].style.translate = `${left + (fromCenter - i) * step}px 0`;
+        cards[i].classList.toggle("active", i === activeSlot);
+      }
+
+      laState.activeIndex = activeSlot % laState.items.length;
+      const dots = liveCarouselDots.children;
+      for (let i = 0; i < dots.length; i++) {
+        dots[i].classList.toggle("active", i === laState.activeIndex);
+      }
+    }
+
+    function connectPreviewStream(item) {
+      const els = laState.cardEls.get(item.key) || [];
+      const paint = (data) => els.forEach(el => drawBase64ToCanvas(el.canvas, data));
+      const setPill = (cls, text) => els.forEach(({ pill }) => {
+        pill.className = "status-pill " + cls;
+        pill.textContent = text;
+      });
+      const target = item.primaryTarget;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const portParam = target.port ? `&port=${encodeURIComponent(target.port)}` : (item.profileFolder ? `&profile=${encodeURIComponent(item.profileFolder)}` : "");
+      const ws = new WebSocket(`${proto}//${location.host}/api/cdp/ws?targetId=${encodeURIComponent(target.id)}${portParam}`);
+      laState.previewSockets.set(item.key, ws);
+
+      let cmdId = 1;
+      ws.onopen = () => {
+        setPill("status-running", "● Live");
+        ws.send(JSON.stringify({ id: cmdId++, method: "Page.enable", params: {} }));
+        ws.send(JSON.stringify({
+          id: cmdId++,
+          method: "Page.startScreencast",
+          params: { format: "jpeg", quality: 55, maxWidth: 720, maxHeight: 450, everyNthFrame: 2 },
+        }));
+        ws.send(JSON.stringify({
+          id: cmdId++,
+          method: "Page.captureScreenshot",
+          params: { format: "jpeg", quality: 55 },
+        }));
+      };
+
+      ws.onmessage = (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        if (msg.method === "Page.screencastFrame") {
+          const { data, sessionId } = msg.params || {};
+          paint(data);
+          if (sessionId !== undefined && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ id: cmdId++, method: "Page.screencastFrameAck", params: { sessionId } }));
+          }
+        } else if (msg.result && msg.result.data) {
+          paint(msg.result.data);
+        } else if (msg.method === "Page.frameNavigated" && msg.params?.frame?.parentId === undefined) {
+          const url = msg.params.frame.url;
+          if (url) els.forEach(el => { el.url.textContent = url; });
+        }
+      };
+
+      ws.onclose = () => {
+        if (laState.previewSockets.get(item.key) === ws) setPill("status-idle", "○ Offline");
+      };
+    }
+
+    function updateCarouselCard(item) {
+      for (const el of laState.cardEls.get(item.key) || []) {
+        el.tabs.textContent = `${item.targets.length} ${item.targets.length === 1 ? "tab" : "tabs"}`;
+        el.url.textContent = item.primaryTarget.url || "about:blank";
+        el.title.textContent = item.primaryTarget.title || "Tab";
+      }
+    }
+
+    // The profile's front tab changed: swap its stream in place, without rebuilding the carousel.
+    function switchPreviewStream(item) {
+      const old = laState.previewSockets.get(item.key);
+      laState.previewSockets.delete(item.key);
+      if (old) try { old.close(); } catch {}
+      connectPreviewStream(item);
+    }
+
+    function renderCarousel() {
+      closeAllPreviewSockets();
+      liveCarouselTrack.innerHTML = "";
+      liveCarouselDots.innerHTML = "";
+      laState.cardEls.clear();
+
+      const items = laState.items;
+      carouselCountLabel.textContent = `${items.length} active Chrome ${items.length === 1 ? "profile" : "profiles"}`;
+
+      if (items.length === 0) {
+        liveCarouselStage.style.display = "none";
+        liveCarouselDots.style.display = "none";
+        liveCarouselEmpty.style.display = "flex";
+        stopCarouselMotion();
+        return;
+      }
+
+      liveCarouselEmpty.style.display = "none";
+      liveCarouselStage.style.display = "flex";
+      liveCarouselDots.style.display = "flex";
+
+      const total = measureCarousel();
+      for (let slot = 0; slot < total; slot++) {
+        const idx = slot % items.length;
+        const item = items[idx];
+        const meta = item.profileMeta;
+        const displayName = meta?.name || item.profileFolder || `Chrome (Port ${item.port})`;
+        const emailText = meta?.email || item.primaryTarget.title || "Active Chrome Window";
+        const color = meta?.color || "#0a84ff";
+        const initial = displayName.charAt(0).toUpperCase();
+        const avatarHtml = meta?.hasAvatar
+          ? `<div class="carousel-card-avatar" style="background:${escapeHtml(color)}"><img src="${escapeHtml(meta.avatarUrl)}" alt="${escapeHtml(initial)}" onerror="this.remove(); this.parentElement.textContent='${escapeHtml(initial)}';" /></div>`
+          : `<div class="carousel-card-avatar" style="background:${escapeHtml(color)}">${escapeHtml(initial)}</div>`;
+
+        const card = document.createElement("div");
+        card.className = "carousel-card";
+        card.innerHTML = `
+          <div class="carousel-card-header">
+            <div class="carousel-card-identity">
+              ${avatarHtml}
+              <div style="min-width: 0;">
+                <div class="carousel-card-title">${escapeHtml(displayName)}</div>
+                <div class="carousel-card-sub">${escapeHtml(emailText)}</div>
+              </div>
+            </div>
+            <div class="carousel-card-badges">
+              <span class="chip carousel-tab-count">${item.targets.length} ${item.targets.length === 1 ? "tab" : "tabs"}</span>
+              <span class="status-pill status-idle">◌ Connecting</span>
+            </div>
+          </div>
+          <div class="carousel-preview-box">
+            <canvas class="carousel-preview-canvas"></canvas>
+            <div class="carousel-hover-overlay">
+              <span class="carousel-hover-pill">Click to stop carousel &amp; interact</span>
+            </div>
+          </div>
+          <div class="carousel-card-footer">
+            <span class="carousel-tab-url">${escapeHtml(item.primaryTarget.url || "about:blank")}</span>
+            <span class="carousel-tab-title">${escapeHtml(item.primaryTarget.title || "Tab")}</span>
+          </div>
+        `;
+
+        card.addEventListener("click", () => {
+          laState.pos = slot;
+          openLiveAccessInteractive(laState.items.find(it => it.key === item.key) || item);
+        });
+
+        liveCarouselTrack.appendChild(card);
+
+        if (!laState.cardEls.has(item.key)) laState.cardEls.set(item.key, []);
+        laState.cardEls.get(item.key).push({
+          canvas: card.querySelector(".carousel-preview-canvas"),
+          url: card.querySelector(".carousel-tab-url"),
+          title: card.querySelector(".carousel-tab-title"),
+          tabs: card.querySelector(".carousel-tab-count"),
+          pill: card.querySelector(".status-pill"),
+        });
+
+        if (slot >= items.length) continue; // extra copies share the dot and the stream
+
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = "carousel-dot";
+        dot.textContent = displayName;
+        dot.addEventListener("click", () => {
+          const n = items.length;
+          const delta = mod(idx - laState.pos + n / 2, n) - n / 2; // shortest way round
+          glideCarouselTo(laState.pos + delta);
+        });
+        liveCarouselDots.appendChild(dot);
+      }
+
+      items.forEach(connectPreviewStream);
+      if (items.length === 1) { // nothing to rotate through: keep the lone card centered
+        stopCarouselMotion();
+        laState.pos = 0;
+      }
+      positionCarousel();
+      startCarouselMotion();
+    }
+
+    async function refreshLiveAccessTargets(forceRebuild = false) {
+      if (!laState.active) return;
+      try {
+        const res = await fetch("/api/cdp/targets");
+        const data = await res.json();
+        const targets = (data && data.connected && Array.isArray(data.targets)) ? data.targets : [];
+
+        const grouped = new Map();
+        for (const t of targets) {
+          const key = t.profile || `port:${t.port}`;
+          if (!grouped.has(key)) {
+            const meta = profiles.find(p => p.folder === t.profile || p.id === t.profile) || null;
+            grouped.set(key, {
+              key,
+              profileFolder: t.profile || "",
+              profileMeta: meta,
+              port: t.port,
+              targets: [],
+              primaryTarget: t,
+            });
+          }
+          grouped.get(key).targets.push(t);
+        }
+
+        const items = Array.from(grouped.values());
+        document.getElementById("countLive").textContent = items.length || profiles.filter(p => p.isOpen).length;
+
+        // Chrome lists tabs by recent activity, so keep the existing profile order stable.
+        const oldItems = laState.items;
+        const rank = new Map(oldItems.map((it, i) => [it.key, i]));
+        items.sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity) || 0);
+        const sig = items.map(it => it.key).join("|");
+        laState.items = items;
+
+        if (laState.mode === "carousel") {
+          if (forceRebuild || sig !== laState.signature) {
+            laState.signature = sig;
+            // Keep the same profile at the same spot on screen across a rebuild.
+            const centered = items.findIndex(it => it.key === oldItems[laState.activeIndex]?.key);
+            if (centered >= 0) laState.pos = centered + (laState.pos - Math.round(laState.pos));
+            laState.glide = 0;
+            renderCarousel();
+          } else {
+            carouselCountLabel.textContent = `${items.length} active Chrome ${items.length === 1 ? "profile" : "profiles"}`;
+            for (const item of items) {
+              updateCarouselCard(item);
+              const old = oldItems.find(it => it.key === item.key);
+              if (old && old.primaryTarget.id !== item.primaryTarget.id) switchPreviewStream(item);
+            }
+          }
+        }
+      } catch {
+        if (laState.mode === "carousel") {
+          laState.items = [];
+          laState.signature = "";
+          renderCarousel();
+        }
+      }
+    }
+
+    async function syncLaViewportSize() {
+      if (!laState.ws || laState.ws.readyState !== WebSocket.OPEN || laState.mode !== "interactive") return;
+      const vw = Math.max(320, Math.floor(laViewport.clientWidth));
+      const vh = Math.max(240, Math.floor(laViewport.clientHeight));
+      laState.meta = { deviceWidth: vw, deviceHeight: vh };
+      try {
+        await sendLaCdp("Emulation.setDeviceMetricsOverride", {
+          width: vw,
+          height: vh,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await sendLaCdp("Page.startScreencast", {
+          format: "jpeg",
+          quality: 82,
+          maxWidth: vw,
+          maxHeight: vh,
+          everyNthFrame: 1,
+        });
+        const shot = await sendLaCdp("Page.captureScreenshot", { format: "jpeg", quality: 82 });
+        if (shot && shot.data) drawBase64ToCanvas(laCanvas, shot.data);
+      } catch {}
+    }
+
+    if (window.ResizeObserver && laViewport) {
+      new ResizeObserver(() => {
+        if (!laState.active || laState.mode !== "interactive") return;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(syncLaViewportSize, 140);
+      }).observe(laViewport);
+    }
+
+    function connectLaTarget(targetId, port, profileFolder) {
+      disconnectLaInteractive();
+      laTabSelect.dataset.selected = targetId;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const portParam = port ? `&port=${encodeURIComponent(port)}` : (profileFolder ? `&profile=${encodeURIComponent(profileFolder)}` : "");
+      const ws = new WebSocket(`${proto}//${location.host}/api/cdp/ws?targetId=${encodeURIComponent(targetId)}${portParam}`);
+      laState.ws = ws;
+      setLaStatus(false, "◌ Connecting…");
+
+      ws.onopen = async () => {
+        setLaStatus(true, "● Live");
+        try {
+          await sendLaCdp("Page.enable");
+          await syncLaViewportSize();
+          laCanvas.focus();
+        } catch (err) {
+          showToast("CDP stream error: " + err.message);
+        }
+      };
+
+      ws.onmessage = (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        if (msg.id && laState.pending.has(msg.id)) {
+          const { resolve, reject } = laState.pending.get(msg.id);
+          laState.pending.delete(msg.id);
+          if (msg.error) reject(new Error(msg.error.message || "CDP error"));
+          else resolve(msg.result || {});
+          return;
+        }
+        if (msg.method === "Page.screencastFrame") {
+          const { data, metadata, sessionId } = msg.params || {};
+          if (metadata) laState.meta = metadata;
+          drawBase64ToCanvas(laCanvas, data);
+          if (sessionId !== undefined && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ id: laState.cmdId++, method: "Page.screencastFrameAck", params: { sessionId } }));
+          }
+        } else if (msg.method === "Page.frameNavigated" && msg.params?.frame?.parentId === undefined) {
+          const url = msg.params.frame.url;
+          if (url && document.activeElement !== laUrlInput) {
+            laUrlInput.value = url;
+          }
+        }
+      };
+
+      ws.onclose = () => {
+        if (laState.ws === ws) {
+          setLaStatus(false, "○ Disconnected");
+        }
+      };
+    }
+
+    function openLiveAccessInteractive(item) {
+      stopCarouselMotion();
+      closeAllPreviewSockets();
+      laState.mode = "interactive";
+      laState.selectedProfileKey = item.key;
+
+      liveCarouselMode.style.display = "none";
+      liveInteractiveMode.style.display = "flex";
+
+      const displayName = item.profileMeta?.name || item.profileFolder || `Chrome (Port ${item.port})`;
+      const color = item.profileMeta?.color || "#0a84ff";
+      laProfileBadge.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:${escapeHtml(color)};flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(displayName)}</span>`;
+
+      laTabSelect.innerHTML = "";
+      item.targets.forEach((t) => {
+        const opt = document.createElement("option");
+        opt.value = t.id;
+        opt.textContent = `${(t.title || "Tab").slice(0, 32)} — ${(t.url || "").slice(0, 36)}`;
+        opt.dataset.url = t.url || "";
+        opt.dataset.port = t.port || "";
+        opt.dataset.profile = t.profile || "";
+        laTabSelect.appendChild(opt);
+      });
+
+      const target = item.primaryTarget;
+      laTabSelect.value = target.id;
+      laUrlInput.value = target.url || "";
+      connectLaTarget(target.id, target.port, item.profileFolder);
+    }
+
+    function backToLiveCarousel() {
+      disconnectLaInteractive();
+      laState.mode = "carousel";
+      laState.selectedProfileKey = null;
+      liveInteractiveMode.style.display = "none";
+      liveCarouselMode.style.display = "flex";
+      laState.signature = "";
+      refreshLiveAccessTargets(true);
+    }
+
+    function enterLiveAccess() {
+      laState.active = true;
+      laState.mode = "carousel";
+      laState.signature = "";
+      container.style.display = "none";
+      document.querySelector(".segmented").style.display = "none";
+      liveAccessView.style.display = "flex";
+      liveInteractiveMode.style.display = "none";
+      liveCarouselMode.style.display = "flex";
+      updateAutoPlayUI();
+      refreshLiveAccessTargets(true);
+      if (laState.pollTimer) clearInterval(laState.pollTimer);
+      laState.pollTimer = setInterval(() => refreshLiveAccessTargets(false), 4000);
+    }
+
+    function leaveLiveAccess() {
+      laState.active = false;
+      stopCarouselMotion();
+      closeAllPreviewSockets();
+      disconnectLaInteractive();
+      if (laState.pollTimer) {
+        clearInterval(laState.pollTimer);
+        laState.pollTimer = null;
+      }
+      liveAccessView.style.display = "none";
+      container.style.display = "";
+      document.querySelector(".segmented").style.display = "";
+    }
+
+    document.getElementById("carouselPrevBtn").addEventListener("click", () => {
+      if (laState.items.length > 1) glideCarouselTo(Math.round(laState.pos + laState.glide) - 1);
+    });
+
+    document.getElementById("carouselNextBtn").addEventListener("click", () => {
+      if (laState.items.length > 1) glideCarouselTo(Math.round(laState.pos + laState.glide) + 1);
+    });
+
+    carouselToggleAutoBtn.addEventListener("click", () => {
+      laState.autoPlay = !laState.autoPlay;
+      startCarouselMotion(); // also runs when pausing, so the drift eases to a stop
+    });
+
+    const carouselSpeedSlider = document.getElementById("carouselSpeedSlider");
+    function setCarouselSpeed(factor) {
+      carouselSpeedSlider.value = factor; // the range input clamps and snaps to a valid step
+      laState.speedFactor = Number(carouselSpeedSlider.value);
+      const label = `${laState.speedFactor}×`;
+      document.getElementById("carouselSpeedValue").textContent = label;
+      carouselSpeedSlider.setAttribute("aria-valuetext", label);
+      localStorage.setItem("carouselSpeed", laState.speedFactor);
+    }
+    carouselSpeedSlider.addEventListener("input", () => setCarouselSpeed(carouselSpeedSlider.value));
+    carouselSpeedSlider.addEventListener("dblclick", () => setCarouselSpeed(1));
+    setCarouselSpeed(Number(localStorage.getItem("carouselSpeed")) || 1);
+
+    document.getElementById("carouselRefreshBtn").addEventListener("click", () => refreshLiveAccessTargets(true));
+    document.getElementById("carouselEmptyRefreshBtn").addEventListener("click", () => refreshLiveAccessTargets(true));
+    document.getElementById("carouselOpenInspectBtn").addEventListener("click", async () => {
+      await fetch("/api/cdp/open-inspect", { method: "POST" });
+      showToast("Opened chrome://inspect/#remote-debugging in Chrome");
+    });
+
+    document.getElementById("backToCarouselBtn").addEventListener("click", backToLiveCarousel);
+    window.addEventListener("resize", () => {
+      if (!laState.active || laState.mode !== "carousel" || !laState.items.length) return;
+      if (measureCarousel() !== liveCarouselTrack.children.length) renderCarousel();
+      else positionCarousel();
+    });
+
+    laTabSelect.addEventListener("change", () => {
+      const opt = laTabSelect.selectedOptions[0];
+      if (opt) {
+        laUrlInput.value = opt.dataset.url || "";
+        connectLaTarget(opt.value, opt.dataset.port, opt.dataset.profile);
+      }
+    });
+
+    document.getElementById("laRefreshTabsBtn").addEventListener("click", async () => {
+      if (!laState.selectedProfileKey) return;
+      const item = laState.items.find(x => x.key === laState.selectedProfileKey);
+      const profileParam = item?.profileFolder ? `?profile=${encodeURIComponent(item.profileFolder)}` : "";
+      const res = await fetch(`/api/cdp/targets${profileParam}`);
+      const data = await res.json();
+      if (data.connected && data.targets?.length) {
+        const prev = laTabSelect.value;
+        laTabSelect.innerHTML = "";
+        data.targets.forEach((t) => {
+          const opt = document.createElement("option");
+          opt.value = t.id;
+          opt.textContent = `${(t.title || "Tab").slice(0, 32)} — ${(t.url || "").slice(0, 36)}`;
+          opt.dataset.url = t.url || "";
+          opt.dataset.port = t.port || "";
+          opt.dataset.profile = t.profile || "";
+          laTabSelect.appendChild(opt);
+        });
+        const match = data.targets.find(t => t.id === prev) || data.targets[0];
+        laTabSelect.value = match.id;
+        laUrlInput.value = match.url || "";
+        connectLaTarget(match.id, match.port, match.profile);
+      }
+    });
+
+    laUrlInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        let url = laUrlInput.value.trim();
+        if (!url) return;
+        if (!/^[a-zA-Z]+:\/\//.test(url)) url = "https://" + url;
+        sendLaCdp("Page.navigate", { url }).catch(() => {});
+        laCanvas.focus();
+      }
+    });
+
+    document.getElementById("laReloadBtn").addEventListener("click", () => {
+      sendLaCdp("Page.reload").catch(() => {});
+      laCanvas.focus();
+    });
+
+    async function laNavigateHistory(delta) {
+      try {
+        const hist = await sendLaCdp("Page.getNavigationHistory");
+        const idx = hist.currentIndex + delta;
+        if (hist.entries && idx >= 0 && idx < hist.entries.length) {
+          await sendLaCdp("Page.navigateToHistoryEntry", { entryId: hist.entries[idx].id });
+        }
+      } catch {}
+      laCanvas.focus();
+    }
+    document.getElementById("laBackBtn").addEventListener("click", () => laNavigateHistory(-1));
+    document.getElementById("laForwardBtn").addEventListener("click", () => laNavigateHistory(1));
+
+    document.getElementById("laNewTabBtn").addEventListener("click", async () => {
+      const opt = laTabSelect.selectedOptions[0];
+      const port = opt && opt.dataset.port ? Number(opt.dataset.port) : null;
+      const profile = (opt && opt.dataset.profile) || null;
+      const res = await fetch("/api/cdp/new-tab", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: "https://www.google.com", profile, port }),
+      });
+      if (res.ok) {
+        const tab = await res.json();
+        const optNew = document.createElement("option");
+        optNew.value = tab.id;
+        optNew.textContent = `${(tab.title || "New Tab").slice(0, 32)} — ${(tab.url || "").slice(0, 36)}`;
+        optNew.dataset.url = tab.url || "";
+        optNew.dataset.port = tab.port || "";
+        optNew.dataset.profile = tab.profile || "";
+        laTabSelect.appendChild(optNew);
+        laTabSelect.value = tab.id;
+        laUrlInput.value = tab.url || "";
+        connectLaTarget(tab.id, tab.port, tab.profile);
+      } else {
+        showToast("Could not create new tab");
+      }
     });
 
     setViewMode(viewMode);

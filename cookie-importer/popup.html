@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Import cookies</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { width: 340px; margin: 0; padding: 14px; font: 13px/1.45 system-ui, sans-serif; }
+    textarea { box-sizing: border-box; width: 100%; height: 160px; resize: vertical; font: 11px ui-monospace, monospace; }
+    button { width: 100%; margin-top: 8px; padding: 7px; font: inherit; font-weight: 600; }
+    p { margin: 8px 0 0; white-space: pre-wrap; }
+    p:empty { display: none; }
+  </style>
+</head>
+<body>
+  <textarea id="json" placeholder="Paste the copied cookie JSON here" aria-label="Cookie JSON" spellcheck="false" autofocus></textarea>
+  <button id="import" type="button">Import</button>
+  <p id="status" role="status"></p>
+  <script src="cookies.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
